@@ -33,7 +33,7 @@ RUN CGO_ENABLED=0 go build -o /out/flota-server ./server/cmd/flota
 # --- Stage 3: runtime ---------------------------------------------------------
 FROM alpine:3.20
 
-RUN apk add --no-cache ca-cert
+RUN apk add --no-cache ca-certificates
 
 # Fixed paths: the migrations dir is baked and set explicitly, so the server
 # finds it from any working directory (no relative-path trap in containers).
