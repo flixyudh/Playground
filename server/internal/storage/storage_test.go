@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -100,6 +101,107 @@ func TestBundleKeyLayout(t *testing.T) {
 	if strings.Count(got, "/") != 5 {
 		t.Fatalf("key must have 5 segments: %s", got)
 	}
+}
+
+// TestEnsureBucketCreatesWhenMissing drives EnsureBucket against a fake S3
+// that starts with no buckets: the probe must create the configured bucket.
+func TestEnsureBucketCreatesWhenMissing(t *testing.T) {
+	stub := newBucketStubForStorage(t, nil)
+	c := New(Config{Endpoint: stub.url(), AccessKey: "test", SecretKey: "test", Bucket: "flota"})
+	if err := c.EnsureBucket(context.Background()); err != nil {
+		t.Fatalf("ensure bucket on empty store: %v", err)
+	}
+	if got := stub.buckets(); !got["flota"] {
+		t.Fatalf("bucket flota not created; buckets = %v", got)
+	}
+}
+
+// TestEnsureBucketIdempotent: an existing bucket must be a no-op, not an
+// error — the boot probe runs on every start.
+func TestEnsureBucketIdempotent(t *testing.T) {
+	stub := newBucketStubForStorage(t, map[string]bool{"flota": true})
+	c := New(Config{Endpoint: stub.url(), AccessKey: "test", SecretKey: "test", Bucket: "flota"})
+	if err := c.EnsureBucket(context.Background()); err != nil {
+		t.Fatalf("ensure bucket on existing bucket: %v", err)
+	}
+	if n := stub.createCalls(); n != 0 {
+		t.Fatalf("CreateBucket called %d times on existing bucket; want 0", n)
+	}
+}
+
+// TestEnsureBucketUnreachableEndpoint: a dead endpoint must fail loudly with
+// the endpoint named — main.go turns this into a fatal boot error.
+func TestEnsureBucketUnreachableEndpoint(t *testing.T) {
+	c := New(Config{Endpoint: "http://127.0.0.1:1", AccessKey: "test", SecretKey: "test", Bucket: "flota"})
+	err := c.EnsureBucket(context.Background())
+	if err == nil {
+		t.Fatal("expected error for unreachable endpoint, got nil")
+	}
+	if !strings.Contains(err.Error(), "http://127.0.0.1:1") {
+		t.Fatalf("error must name the endpoint, got: %v", err)
+	}
+}
+
+// newBucketStubForStorage is a minimal path-style S3 covering the calls
+// EnsureBucket makes: HeadBucket (404 when absent) and CreateBucket.
+// preExisting seeds buckets that already exist.
+func newBucketStubForStorage(t *testing.T, preExisting map[string]bool) *bucketStub {
+	t.Helper()
+	s := &bucketStub{bucketsMap: preExisting}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		switch r.Method {
+		case http.MethodHead:
+			if !s.buckets()[name] {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+		case http.MethodPut:
+			s.mu.Lock()
+			if s.created == nil {
+				s.created = map[string]bool{}
+			}
+			s.created[name] = true
+			s.mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	s.srvURL = srv.URL
+	return s
+}
+
+type bucketStub struct {
+	srvURL     string
+	mu         sync.Mutex
+	bucketsMap map[string]bool
+	created    map[string]bool
+}
+
+func (s *bucketStub) url() string { return s.srvURL }
+
+func (s *bucketStub) buckets() map[string]bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	merged := map[string]bool{}
+	for k, v := range s.bucketsMap {
+		merged[k] = v
+	}
+	for k, v := range s.created {
+		merged[k] = v
+	}
+	return merged
+}
+
+func (s *bucketStub) createCalls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.created)
 }
 
 // newS3StubForStorage is a minimal path-style S3 for local round-trips: the

@@ -5,6 +5,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 
 // Config for the S3/RustFS endpoint.
@@ -52,6 +54,33 @@ func New(cfg Config) *Client {
 }
 
 func (c *Client) Bucket() string { return c.cfg.Bucket }
+
+// EnsureBucket is the boot-time readiness probe: it verifies the S3 endpoint
+// answers and the configured bucket exists, creating the bucket when missing.
+// Idempotent — an existing bucket owned by us is a no-op. A dead endpoint or
+// rejected credentials fails here so the server never boots half-ready.
+func (c *Client) EnsureBucket(ctx context.Context) error {
+	_, err := c.api.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(c.cfg.Bucket)})
+	if err == nil {
+		return nil
+	}
+	if !isBucketMissing(err) {
+		return fmt.Errorf("storage endpoint %s unreachable: %w", c.cfg.Endpoint, err)
+	}
+	_, err = c.api.CreateBucket(ctx, &s3.CreateBucketInput{
+		Bucket: aws.String(c.cfg.Bucket),
+	})
+	if err == nil {
+		return nil
+	}
+	// Concurrent creation (or a re-run against an existing bucket) is fine.
+	var ae *types.BucketAlreadyExists
+	var ao *types.BucketAlreadyOwnedByYou
+	if errors.As(err, &ae) || errors.As(err, &ao) {
+		return nil
+	}
+	return fmt.Errorf("storage endpoint %s create bucket %s: %w", c.cfg.Endpoint, c.cfg.Bucket, err)
+}
 
 // PresignPut mints a short-lived upload URL the CLI/dashboard uses to push
 // bundle bytes straight to RustFS.

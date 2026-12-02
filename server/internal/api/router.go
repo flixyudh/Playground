@@ -2,6 +2,9 @@ package api
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -134,5 +137,47 @@ func New(d Deps) *gin.Engine {
 	// Swagger (generated docs).
 	r.GET("/swagger/*any", ginSwaggerWrap())
 
+	// Built dashboard (compose/production shape): served same-origin when
+	// FLOTA_DASHBOARD_DIR is set and exists. Registered last — API, device,
+	// swagger, and healthz routes above keep absolute precedence. Unset or
+	// missing dir leaves the router exactly as before.
+	if dir := os.Getenv("FLOTA_DASHBOARD_DIR"); dir != "" {
+		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			r.NoRoute(spaHandler(dir))
+		}
+	}
+
 	return r
+}
+
+// spaHandler serves static files from dir with an SPA fallback: paths that
+// do not match a file fall through to index.html so client-side routes work
+// on deep links. Only reached for routes nothing else claimed (NoRoute), and
+// non-GET requests get 405 rather than the app shell.
+func spaHandler(dir string) gin.HandlerFunc {
+	fs := os.DirFS(dir)
+	fileServer := http.FileServer(http.FS(fs))
+	return func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+			c.JSON(http.StatusMethodNotAllowed, gin.H{"error": "method not allowed"})
+			return
+		}
+		path := strings.TrimPrefix(c.Request.URL.Path, "/")
+		if path == "" {
+			path = "index.html"
+		}
+		if _, err := fs.Open(path); err != nil {
+			// A path with a file extension is an asset reference, not a
+			// client-side route: a miss is a real 404. Extension-less paths
+			// are SPA routes and get the app shell.
+			if ext := filepath.Ext(path); ext != "" && ext != ".html" {
+				c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+				return
+			}
+			c.Request.URL.Path = "/"
+			fileServer.ServeHTTP(c.Writer, c.Request)
+			return
+		}
+		fileServer.ServeHTTP(c.Writer, c.Request)
+	}
 }

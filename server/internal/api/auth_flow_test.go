@@ -41,6 +41,23 @@ func createOrgAsCaller(t *testing.T, e *testEnv, name, slug string) {
 	}
 }
 
+// TestAuthRegisterDuplicateEmail409 pins the duplicate-email contract: the
+// handler's 409 branch depends on GORM TranslateError — without it the
+// driver error never becomes gorm.ErrDuplicatedKey and registration
+// returns 500 instead (regression guard for the seed's idempotency).
+func TestAuthRegisterDuplicateEmail409(t *testing.T) {
+	e := testEnvFor(t)
+	email := uniqEmail("dup")
+
+	registerAndLogin(t, e, email)
+
+	code, body := e.doJSON(t, "POST", "/api/v1/auth/register",
+		`{"email":"`+email+`","password":"correct horse battery","name":"Test"}`)
+	if code != http.StatusConflict {
+		t.Fatalf("duplicate register: got %d %s, want 409", code, body)
+	}
+}
+
 // TestAuthRegisterLoginRefreshRotation covers the spec's rotation requirement:
 // refresh replaces the token, the old one is dead on reuse.
 func TestAuthRegisterLoginRefreshRotation(t *testing.T) {

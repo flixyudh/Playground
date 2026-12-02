@@ -1,7 +1,8 @@
-version: "3.9"
-
-# Local development stack: PostgreSQL + RustFS (S3-compatible object store).
-# Start with `make up`, stop with `make down`.
+# Full local stack: PostgreSQL + RustFS + the FLOTA API serving the dashboard.
+# `docker compose up -d` (or `make up`) brings up everything at one URL:
+# http://localhost:8080 — dashboard, API, and swagger.
+# Host-run development (make run + pnpm dashboard) still works: the postgres
+# and rustfs services alone are what `make up` needs.
 
 services:
   postgres:
@@ -25,11 +26,40 @@ services:
     environment:
       RUSTFS_ACCESS_KEY: flota-dev
       RUSTFS_SECRET_KEY: flota-dev-secret
+      # Browser release uploads are presigned PUTs straight to :9000 from the
+      # dashboard origin — allow it explicitly (unset = no CORS headers).
+      RUSTFS_CORS_ALLOWED_ORIGINS: http://localhost:8080,http://localhost:5173
     ports:
       - "9000:9000" # S3 API
       - "9001:9001" # console (not an S3 endpoint)
     volumes:
       - rustfsdata:/data
+    healthcheck:
+      # The image is Alpine-based and ships no curl; /health is an
+      # unauthenticated probe endpoint enabled by default.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9000/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  flota:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    environment:
+      FLOTA_DATABASE_URL: postgres://flota:flota@postgres:5432/flota?sslmode=disable
+      FLOTA_S3_ENDPOINT: http://rustfs:9000
+      FLOTA_S3_ACCESS_KEY: flota-dev
+      FLOTA_S3_SECRET_KEY: flota-dev-secret
+      FLOTA_S3_BUCKET: flota
+      FLOTA_JWT_SECRET: dev-only-secret-change-me
+      FLOTA_BASE_URL: http://localhost:8080
+    ports:
+      - "8080:8080"
 
 volumes:
   pgdata:

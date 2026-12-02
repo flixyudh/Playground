@@ -14,6 +14,12 @@ func isNotFound(err error) bool {
 	return errors.As(err, &re) && re.HTTPStatusCode() == 404
 }
 
+// isBucketMissing reports whether err is the 404 HeadBucket returns for an
+// absent bucket (distinct from an unreachable endpoint or bad credentials).
+func isBucketMissing(err error) bool {
+	return isNotFound(err)
+}
+
 // BundleKey is the immutable object key layout:
 // /org/app/version/platform/runtime/filename. Once written a key is never
 // overwritten or deleted while its release is published — rollback re-points

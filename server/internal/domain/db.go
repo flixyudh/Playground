@@ -13,7 +13,9 @@ import (
 
 // Open connects GORM to the FLOTA Postgres database.
 func Open(dsn string) (*gorm.DB, error) {
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	// TranslateError makes driver errors surface as gorm.ErrDuplicatedKey
+	// etc. — the handlers' 409 branches depend on it.
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{TranslateError: true})
 	if err != nil {
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
