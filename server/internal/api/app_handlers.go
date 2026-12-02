@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -101,6 +102,27 @@ func (d Deps) handleGetApp(c *gin.Context) {
 	c.JSON(http.StatusOK, app)
 }
 
+// optionalInt64 distinguishes an absent JSON field from an explicit null:
+// absent leaves the stored value untouched, null clears it. A plain *int64
+// cannot tell the two apart.
+type optionalInt64 struct {
+	Set   bool
+	Value *int64
+}
+
+func (o *optionalInt64) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	if string(b) == "null" {
+		return nil
+	}
+	var v int64
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	o.Value = &v
+	return nil
+}
+
 // handleUpdateApp godoc
 //
 //	@Summary	Update app settings (admin)
@@ -119,6 +141,9 @@ func (d Deps) handleUpdateApp(c *gin.Context) {
 		Name           *string `json:"name"`
 		BundleID       *string `json:"bundle_id"`
 		MinHostVersion *string `json:"min_host_version"`
+		// Value, not pointer: JSON null into a *optionalInt64 would nil the
+		// pointer without calling UnmarshalJSON, losing the explicit-clear case.
+		SizeBudgetBytes optionalInt64 `json:"size_budget_bytes"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
@@ -133,6 +158,18 @@ func (d Deps) handleUpdateApp(c *gin.Context) {
 	}
 	if req.MinHostVersion != nil {
 		updates["min_host_version"] = *req.MinHostVersion
+	}
+	// Set-and-clearable: a number sets the budget, null removes it.
+	if req.SizeBudgetBytes.Set {
+		if req.SizeBudgetBytes.Value == nil {
+			updates["size_budget_bytes"] = nil
+		} else {
+			if *req.SizeBudgetBytes.Value < 0 {
+				fail(c, http.StatusBadRequest, "size_budget_bytes must be zero or greater")
+				return
+			}
+			updates["size_budget_bytes"] = *req.SizeBudgetBytes.Value
+		}
 	}
 	if len(updates) > 0 {
 		if err := d.DB.Model(app).Updates(updates).Error; err != nil {

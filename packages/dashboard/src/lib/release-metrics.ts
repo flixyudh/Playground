@@ -34,3 +34,24 @@ export function sizeDelta(current: number, prior: number | null): number | null 
 export function onEnvironmentChannel(release: Release): boolean {
   return isEnvironment(release.release_channel);
 }
+
+// --- Size budgets (warn-only; mirrors domain.SizeBudgetWarning) ---
+
+const BYTES_PER_MB = 1024 * 1024;
+
+// The budget input is edited in MB and stored as whole bytes.
+export function mbToBytes(mb: number): number {
+  return Math.round(mb * BYTES_PER_MB);
+}
+
+export function bytesToMb(bytes: number): number {
+  return bytes / BYTES_PER_MB;
+}
+
+// Strictly-greater comparison, exactly the server's: exactly-equal sums do
+// not warn.
+export function budgetStatus(actual: number, budget: number): 'under' | 'at' | 'over' {
+  if (actual > budget) return 'over';
+  if (actual === budget) return 'at';
+  return 'under';
+}

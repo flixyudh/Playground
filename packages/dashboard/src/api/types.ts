@@ -69,6 +69,18 @@ export interface App extends Timestamped {
   kind: AppKind;
   bundle_id: string;
   min_host_version: string;
+  /** Warn-only publish budget in bytes; null = no budget. */
+  size_budget_bytes: number | null;
+}
+
+// Warn-only publish outcome stored on the release row when its total
+// artifact size strictly exceeded the app's size budget (mirrors
+// domain.BudgetWarning).
+export interface BudgetWarning {
+  code: 'size_budget_exceeded';
+  budget_bytes: number;
+  actual_bytes: number;
+  previous_bytes: number | null;
 }
 
 export interface Release extends Timestamped {
@@ -82,6 +94,8 @@ export interface Release extends Timestamped {
   published_at: string | null;
   rolled_back_at: string | null;
   promoted_from_release_id: string | null;
+  /** Set when publish completed but the release exceeded the app's size budget. */
+  budget_warning: BudgetWarning | null;
   created_by: string | null;
 }
 

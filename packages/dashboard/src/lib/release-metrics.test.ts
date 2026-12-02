@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { priorReleaseOnChannel, promoteTargets, sizeDelta, totalBytes } from './release-metrics';
+import { budgetStatus, bytesToMb, mbToBytes, priorReleaseOnChannel, promoteTargets, sizeDelta, totalBytes } from './release-metrics';
 import type { Release } from '../api/types';
 
 const rel = (id: string, channel: string, status: Release['status'], createdAt: string): Release => ({
   id, app_id: 'app1', version: id, platform: 'ios', runtime: 'hermes', status, release_channel: channel,
-  mf_manifest_key: '', published_at: null, rolled_back_at: null, promoted_from_release_id: null, created_by: null, created_at: createdAt, updated_at: createdAt,
+  mf_manifest_key: '', published_at: null, rolled_back_at: null, promoted_from_release_id: null, budget_warning: null, created_by: null, created_at: createdAt, updated_at: createdAt,
 });
 
 describe('promoteTargets', () => {
@@ -35,5 +35,19 @@ describe('sizes', () => {
     expect(totalBytes([{ size_bytes: 100 } as never, { size_bytes: 250 } as never])).toBe(350);
     expect(sizeDelta(350, 300)).toBe(50);
     expect(sizeDelta(350, null)).toBeNull();
+  });
+});
+
+describe('budgets', () => {
+  it('converts between the MB input and stored bytes', () => {
+    expect(mbToBytes(50)).toBe(50 * 1024 * 1024);
+    expect(mbToBytes(1.5)).toBe(Math.round(1.5 * 1024 * 1024));
+    expect(bytesToMb(50 * 1024 * 1024)).toBe(50);
+  });
+
+  it('warns only strictly above the budget, exactly like the server', () => {
+    expect(budgetStatus(999, 1000)).toBe('under');
+    expect(budgetStatus(1000, 1000)).toBe('at');
+    expect(budgetStatus(1001, 1000)).toBe('over');
   });
 });

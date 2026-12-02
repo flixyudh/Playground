@@ -10,7 +10,7 @@ import { useAuthStore } from '../stores/auth';
 import { canPerform } from '../lib/roles';
 import { ENVIRONMENTS, promotedFromVersion } from '../lib/environments';
 import { formatBytes, formatDateTime } from '../lib/format';
-import { onEnvironmentChannel, priorReleaseOnChannel, promoteTargets, sizeDelta, totalBytes } from '../lib/release-metrics';
+import { onEnvironmentChannel, priorReleaseOnChannel, budgetStatus, promoteTargets, sizeDelta, totalBytes } from '../lib/release-metrics';
 import { Alert, Badge, Button, EmptyState, Modal, Spinner } from '../components/ui';
 import { toApiError } from '../api/client';
 import type { Channel, Release } from '../api/types';
@@ -232,7 +232,7 @@ export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appS
           onConfirm={(to) => promote.mutate({ id: confirmPromote.id, to })}
         />
       ) : null}
-      {detail ? <ReleaseDetailModal release={detail} releases={all} onClose={() => setDetail(null)} /> : null}
+      {detail ? <ReleaseDetailModal release={detail} releases={all} org={org} appSlug={appSlug} onClose={() => setDetail(null)} /> : null}
       {confirmPublish ? (
         <Modal title="Publish release" onClose={() => setConfirmPublish(null)}>
           <p className="text-sm text-slate-600">
@@ -305,10 +305,14 @@ function PromoteModal({
 }
 
 // Release detail (D2/D3): artifact list with sha256/size/kind from
-// GET /releases/:id, plus total size and delta vs the prior release on the
-// same channel.
-function ReleaseDetailModal({ release, releases, onClose }: { release: Release; releases: Release[]; onClose: () => void }) {
+// GET /releases/:id, total size and delta vs the prior release on the
+// same channel, plus the warn-only budget outcome: a banner when the
+// release was published over the app's size budget, and a live
+// size-vs-budget indicator whenever a budget exists.
+function ReleaseDetailModal({ release, releases, org, appSlug, onClose }: { release: Release; releases: Release[]; org: string; appSlug: string; onClose: () => void }) {
   const detail = useQuery({ queryKey: ['release', release.id], queryFn: () => releaseService.get(release.id) });
+  // Shares the AppDetailPage app query's cache entry.
+  const app = useQuery({ queryKey: ['app', org, appSlug], queryFn: () => appService.get(org, appSlug) });
   const prior = priorReleaseOnChannel(releases, release);
   const priorDetail = useQuery({
     queryKey: ['release', prior?.id],
@@ -318,6 +322,9 @@ function ReleaseDetailModal({ release, releases, onClose }: { release: Release; 
   const provenance = promotedFromVersion(releases, release);
   const currentBytes = detail.data ? totalBytes(detail.data.artifacts) : null;
   const delta = currentBytes != null && priorDetail.data ? sizeDelta(currentBytes, totalBytes(priorDetail.data.artifacts)) : null;
+  const warning = detail.data?.release.budget_warning ?? null;
+  const budget = app.data?.size_budget_bytes ?? null;
+  const overBudget = currentBytes != null && budget != null && budgetStatus(currentBytes, budget) === 'over';
 
   return (
     <Modal title={`Release ${release.version}`} onClose={onClose}>
@@ -325,6 +332,13 @@ function ReleaseDetailModal({ release, releases, onClose }: { release: Release; 
       {detail.isError ? <Alert>{toApiError(detail.error).message}</Alert> : null}
       {detail.data ? (
         <div className="space-y-3 text-sm">
+          {warning ? (
+            <Alert testId="budget-warning">
+              Size budget exceeded: published {formatBytes(warning.actual_bytes)} against a {formatBytes(warning.budget_bytes)} budget
+              {warning.previous_bytes != null ? ` (previous release: ${formatBytes(warning.previous_bytes)})` : ''}. Publish succeeded — this release
+              is larger than the app's guardrail allows.
+            </Alert>
+          ) : null}
           <div className="flex flex-wrap gap-x-6 gap-y-1 text-slate-600">
             <span>Status: {detail.data.release.status}</span>
             <span>Channel: {detail.data.release.release_channel}</span>
@@ -337,6 +351,11 @@ function ReleaseDetailModal({ release, releases, onClose }: { release: Release; 
           <p className="font-medium text-slate-900">
             Artifacts ({detail.data.artifacts.length})
             {currentBytes != null ? ` · total ${formatBytes(currentBytes)}` : ''}
+            {currentBytes != null && budget != null ? (
+              <span data-testid="budget-indicator" className={overBudget ? ' text-red-600' : ' text-green-700'}>
+                {' '}· {overBudget ? 'over' : 'within'} budget ({formatBytes(currentBytes)} of {formatBytes(budget)})
+              </span>
+            ) : null}
             {delta != null ? (
               <span data-testid="size-delta" className={delta > 0 ? ' text-red-600' : delta < 0 ? ' text-green-700' : ''}>
                 {' '}({delta > 0 ? '+' : ''}{formatBytes(delta)} vs {prior?.version})

@@ -1536,6 +1536,10 @@ const docTemplate = `{
                 "org_id": {
                     "type": "string"
                 },
+                "size_budget_bytes": {
+                    "description": "SizeBudgetBytes is the warn-only publish budget: total reported\nartifact size strictly above it marks the release with a warning\n(BudgetWarning) but never fails the publish. Null = no budget.",
+                    "type": "integer"
+                },
                 "slug": {
                     "type": "string"
                 },
@@ -1569,6 +1573,23 @@ const docTemplate = `{
                 "ArtifactChunk",
                 "ArtifactAsset"
             ]
+        },
+        "flota_server_internal_domain.BudgetWarning": {
+            "type": "object",
+            "properties": {
+                "actual_bytes": {
+                    "type": "integer"
+                },
+                "budget_bytes": {
+                    "type": "integer"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "previous_bytes": {
+                    "type": "integer"
+                }
+            }
         },
         "flota_server_internal_domain.Channel": {
             "type": "object",
@@ -1691,6 +1712,14 @@ const docTemplate = `{
             "properties": {
                 "app_id": {
                     "type": "string"
+                },
+                "budget_warning": {
+                    "description": "BudgetWarning is set when publish completed but the release's total\nartifact size strictly exceeded the app's size budget.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/flota_server_internal_domain.BudgetWarning"
+                        }
+                    ]
                 },
                 "created_at": {
                     "type": "string"
@@ -2258,6 +2287,14 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/server_internal_api.artifactUpload"
                     }
+                },
+                "budget_warning": {
+                    "description": "BudgetWarning is set when publish completed but the release's total\nartifact size strictly exceeded the app's size budget.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/flota_server_internal_domain.BudgetWarning"
+                        }
+                    ]
                 },
                 "created_at": {
                     "type": "string"

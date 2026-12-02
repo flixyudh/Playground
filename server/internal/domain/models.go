@@ -104,13 +104,17 @@ const (
 
 type App struct {
 	Base
-	OrgID          uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_app_org_slug" json:"org_id"`
-	Name           string    `json:"name"`
-	Slug           string    `gorm:"uniqueIndex:idx_app_org_slug" json:"slug"`
-	Kind           AppKind   `json:"kind"`
-	BundleID       string    `json:"bundle_id"`
-	MinHostVersion string    `json:"min_host_version"`
-	DeviceKeyHash  string    `json:"-"`
+	OrgID uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_app_org_slug" json:"org_id"`
+	Name  string    `json:"name"`
+	Slug  string    `gorm:"uniqueIndex:idx_app_org_slug" json:"slug"`
+	Kind  AppKind   `json:"kind"`
+	// SizeBudgetBytes is the warn-only publish budget: total reported
+	// artifact size strictly above it marks the release with a warning
+	// (BudgetWarning) but never fails the publish. Null = no budget.
+	SizeBudgetBytes *int64 `gorm:"type:bigint" json:"size_budget_bytes"`
+	BundleID        string `json:"bundle_id"`
+	MinHostVersion  string `json:"min_host_version"`
+	DeviceKeyHash   string `json:"-"`
 }
 
 type ReleaseStatus string
@@ -149,7 +153,10 @@ type Release struct {
 	PublishedAt           *time.Time    `json:"published_at"`
 	RolledBackAt          *time.Time    `json:"rolled_back_at"`
 	PromotedFromReleaseID *uuid.UUID    `gorm:"type:uuid" json:"promoted_from_release_id"`
-	CreatedBy             *uuid.UUID    `gorm:"type:uuid" json:"created_by"`
+	// BudgetWarning is set when publish completed but the release's total
+	// artifact size strictly exceeded the app's size budget.
+	BudgetWarning *BudgetWarning `gorm:"type:jsonb;serializer:json" json:"budget_warning"`
+	CreatedBy     *uuid.UUID     `gorm:"type:uuid" json:"created_by"`
 }
 
 type ArtifactKind string
@@ -183,9 +190,9 @@ type Channel struct {
 type ChannelTargetEventType string
 
 const (
-	ChannelEventTargeted   ChannelTargetEventType = "targeted"   // manual retarget (PATCH channel)
-	ChannelEventPromoted   ChannelTargetEventType = "promoted"   // handlePromote moved the pointer
-	ChannelEventPublished  ChannelTargetEventType = "published"  // handlePublish moved the pointer
+	ChannelEventTargeted   ChannelTargetEventType = "targeted"    // manual retarget (PATCH channel)
+	ChannelEventPromoted   ChannelTargetEventType = "promoted"    // handlePromote moved the pointer
+	ChannelEventPublished  ChannelTargetEventType = "published"   // handlePublish moved the pointer
 	ChannelEventRolledBack ChannelTargetEventType = "rolled_back" // handleRollback moved the pointer
 )
 
@@ -277,20 +284,20 @@ type Device struct {
 	LastSeenAt  time.Time `json:"last_seen_at"`
 }
 
-func (u *User) BeforeCreate(tx *gorm.DB) error              { return ensureID(&u.ID) }
-func (o *Organization) BeforeCreate(tx *gorm.DB) error      { return ensureID(&o.ID) }
-func (m *Membership) BeforeCreate(tx *gorm.DB) error        { return ensureID(&m.ID) }
-func (i *Invitation) BeforeCreate(tx *gorm.DB) error        { return ensureID(&i.ID) }
-func (v *EmailVerification) BeforeCreate(tx *gorm.DB) error { return ensureID(&v.ID) }
-func (p *PasswordReset) BeforeCreate(tx *gorm.DB) error     { return ensureID(&p.ID) }
-func (s *Session) BeforeCreate(tx *gorm.DB) error           { return ensureID(&s.ID) }
-func (t *APIToken) BeforeCreate(tx *gorm.DB) error          { return ensureID(&t.ID) }
-func (a *App) BeforeCreate(tx *gorm.DB) error               { return ensureID(&a.ID) }
-func (r *Release) BeforeCreate(tx *gorm.DB) error           { return ensureID(&r.ID) }
-func (ra *ReleaseArtifact) BeforeCreate(tx *gorm.DB) error  { return ensureID(&ra.ID) }
-func (c *Channel) BeforeCreate(tx *gorm.DB) error                   { return ensureID(&c.ID) }
-func (e *ChannelTargetEvent) BeforeCreate(tx *gorm.DB) error        { return ensureID(&e.ID) }
-func (d *Device) BeforeCreate(tx *gorm.DB) error                    { return ensureID(&d.ID) }
+func (u *User) BeforeCreate(tx *gorm.DB) error               { return ensureID(&u.ID) }
+func (o *Organization) BeforeCreate(tx *gorm.DB) error       { return ensureID(&o.ID) }
+func (m *Membership) BeforeCreate(tx *gorm.DB) error         { return ensureID(&m.ID) }
+func (i *Invitation) BeforeCreate(tx *gorm.DB) error         { return ensureID(&i.ID) }
+func (v *EmailVerification) BeforeCreate(tx *gorm.DB) error  { return ensureID(&v.ID) }
+func (p *PasswordReset) BeforeCreate(tx *gorm.DB) error      { return ensureID(&p.ID) }
+func (s *Session) BeforeCreate(tx *gorm.DB) error            { return ensureID(&s.ID) }
+func (t *APIToken) BeforeCreate(tx *gorm.DB) error           { return ensureID(&t.ID) }
+func (a *App) BeforeCreate(tx *gorm.DB) error                { return ensureID(&a.ID) }
+func (r *Release) BeforeCreate(tx *gorm.DB) error            { return ensureID(&r.ID) }
+func (ra *ReleaseArtifact) BeforeCreate(tx *gorm.DB) error   { return ensureID(&ra.ID) }
+func (c *Channel) BeforeCreate(tx *gorm.DB) error            { return ensureID(&c.ID) }
+func (e *ChannelTargetEvent) BeforeCreate(tx *gorm.DB) error { return ensureID(&e.ID) }
+func (d *Device) BeforeCreate(tx *gorm.DB) error             { return ensureID(&d.ID) }
 
 // ensureID mints a UUIDv7 primary key when the application has not set one.
 func ensureID(id *uuid.UUID) error {
