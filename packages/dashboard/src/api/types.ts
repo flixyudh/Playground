@@ -99,12 +99,14 @@ export interface Channel extends Timestamped {
 }
 
 // POST /orgs/:slug/apps/:app/releases → 201
+// The create response FLATTENS the release fields (Go struct embedding) and
+// adds the artifact upload list — unlike GET /releases/:id, which nests them
+// under `release` and `artifacts`.
 export interface ArtifactUpload extends ReleaseArtifact {
   upload_url: string;
 }
 
-export interface ReleaseCreated {
-  release: Release;
+export interface ReleaseCreated extends Release {
   artifacts: ArtifactUpload[];
 }
 

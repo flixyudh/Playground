@@ -235,7 +235,7 @@ function UploadWizard({ org, appSlug, onClose }: { org: string; appSlug: string;
         );
       }
       setPhase('completing');
-      await releaseService.completeUpload(created.release.id);
+      await releaseService.completeUpload(created.id);
       setPhase('done');
       queryClient.invalidateQueries({ queryKey: ['releases', org, appSlug] });
     } catch (err) {

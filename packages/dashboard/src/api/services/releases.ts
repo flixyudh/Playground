@@ -1,3 +1,4 @@
+import axios, { type AxiosProgressEvent } from 'axios';
 import { api } from '../index';
 import type { ArtifactKind, Release, ReleaseCreated, ReleaseWithArtifacts } from '../types';
 
@@ -31,9 +32,13 @@ export const releaseService = {
 // PUT each artifact straight to RustFS via its presigned URL — bundle bytes
 // never go through the Go API. onProgress reports 0..1 per file.
 export async function uploadArtifact(uploadUrl: string, file: File, onProgress?: (fraction: number) => void): Promise<void> {
-  await api.put(uploadUrl, file, {
+  // Bare axios, not the shared `api` client: presigned URLs carry their own
+  // authorization, and RustFS's CORS preflight rejects credentialed requests
+  // (no Access-Control-Allow-Credentials) — cookies must not leave for the
+  // object store anyway.
+  await axios.put(uploadUrl, file, {
     headers: { 'Content-Type': 'application/octet-stream' },
-    onUploadProgress: (e) => {
+    onUploadProgress: (e: AxiosProgressEvent) => {
       if (onProgress && e.total) onProgress(e.loaded / e.total);
     },
   });
