@@ -4,6 +4,8 @@
   "packageManager": "pnpm@9.15.9",
   "scripts": {
     "check": "pnpm -r check",
-    "build": "pnpm -r build"
+    "build": "pnpm -r build",
+    "dashboard": "pnpm --filter @flota/dashboard dev",
+    "dashboard:check": "pnpm --filter @flota/dashboard check"
   }
 }
