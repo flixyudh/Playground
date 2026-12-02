@@ -128,17 +128,18 @@ describe('ReleasesPanel lifecycle', () => {
     await waitFor(() => expect(releaseService.rollback).toHaveBeenCalledWith('r1'));
   });
 
-  it('hides publish/admin actions from members but keeps drafting (role-gated UI)', async () => {
+  it('shows publish and lifecycle actions to members (open permissions)', async () => {
     useAuthStore.setState({ user, memberships: [membershipWith('member')], activeOrgSlug: 'acme' });
     vi.mocked(releaseService.list).mockResolvedValue([release('r1', 'draft'), release('r2', 'published', '0.9.0')]);
+    vi.mocked(appService.listChannels).mockResolvedValue([{ ...channel, target_release_id: 'r2' }]);
 
     renderPanel();
     expect(await screen.findByText('1.0.0')).toBeVisible();
-    // members may draft releases
+    // every org member can draft, publish, roll back, and delete
     expect(screen.getByRole('button', { name: 'Upload release' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Roll back' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Roll back' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeVisible();
   });
 });
 

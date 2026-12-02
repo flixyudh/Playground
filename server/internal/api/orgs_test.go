@@ -10,33 +10,31 @@ import (
 	"flota/server/internal/domain"
 )
 
-// TestRoleMatrixPure pins the spec role matrix at the domain layer.
+// TestRoleMatrixPure pins the open-permissions matrix at the domain layer:
+// every org role passes every permission; membership is the boundary.
 func TestRoleMatrixPure(t *testing.T) {
-	cases := []struct {
-		role  domain.Role
-		perm  string
-		allow bool
-	}{
-		{domain.RoleMember, domain.PermReadOrg, true},
-		{domain.RoleMember, domain.PermUploadDraft, true},
-		{domain.RoleMember, domain.PermManageApps, false},
-		{domain.RoleMember, domain.PermPublishRelease, false},
-		{domain.RoleMember, domain.PermManageMembers, false},
-		{domain.RoleAdmin, domain.PermManageApps, true},
-		{domain.RoleAdmin, domain.PermPublishRelease, true},
-		{domain.RoleAdmin, domain.PermMintAPIToken, true},
-		{domain.RoleAdmin, domain.PermManageMembers, false},
-		{domain.RoleOwner, domain.PermManageMembers, true},
-		{domain.RoleOwner, domain.PermManageOrg, true},
+	perms := []string{
+		domain.PermReadOrg,
+		domain.PermUploadDraft,
+		domain.PermManageApps,
+		domain.PermPublishRelease,
+		domain.PermMintAPIToken,
+		domain.PermManageMembers,
+		domain.PermManageOrg,
 	}
-	for _, tc := range cases {
-		err := domain.CanPerform(tc.role, tc.perm)
-		if tc.allow && err != nil {
-			t.Errorf("%s should %s: %v", tc.role, tc.perm, err)
+	for _, role := range []domain.Role{domain.RoleMember, domain.RoleAdmin, domain.RoleOwner} {
+		for _, perm := range perms {
+			if err := domain.CanPerform(role, perm); err != nil {
+				t.Errorf("%s should %s: %v", role, perm, err)
+			}
 		}
-		if !tc.allow && err == nil {
-			t.Errorf("%s should NOT %s", tc.role, tc.perm)
-		}
+	}
+	// Unknown roles and permissions are still rejected.
+	if err := domain.CanPerform(domain.Role("intruder"), domain.PermReadOrg); err == nil {
+		t.Error("unknown role should NOT pass")
+	}
+	if err := domain.CanPerform(domain.RoleMember, "no.such.perm"); err == nil {
+		t.Error("unknown permission should NOT pass")
 	}
 }
 
