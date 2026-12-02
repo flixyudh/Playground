@@ -115,6 +115,24 @@ export interface Channel extends Timestamped {
   rollout_percentage: number;
 }
 
+// GET /orgs/:slug/apps/:app/channels/:channel/history → 200
+// (server/internal/api/channel_history.go channelEventView, newest first)
+export type ChannelEventType = 'targeted' | 'promoted' | 'published' | 'rolled_back';
+
+export interface ChannelTargetEvent {
+  id: string;
+  event_type: ChannelEventType;
+  release_id: string;
+  release_version: string;
+  actor_id: string | null;
+  actor_name: string;
+  actor_email: string;
+  // jsonb written by the server's event recorders (from/to release ids and
+  // versions); first publishes on a fresh channel have no `from` fields.
+  payload: Record<string, unknown> | null;
+  created_at: string;
+}
+
 // POST /orgs/:slug/apps/:app/releases → 201
 // The create response FLATTENS the release fields (Go struct embedding) and
 // adds the artifact upload list — unlike GET /releases/:id, which nests them

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { appService } from '../api/services/apps';
+import { channelService } from '../api/services/channels';
 import { releaseService } from '../api/services/releases';
 import { useAuthStore } from '../stores/auth';
 import { canPerform } from '../lib/roles';
@@ -9,7 +10,7 @@ import { isEnvironment, ENVIRONMENTS } from '../lib/environments';
 import { formatBytes, formatDateTime } from '../lib/format';
 import { bytesToMb, mbToBytes } from '../lib/release-metrics';
 import { RolloutControl } from '../components/RolloutControl';
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, Select, Spinner } from '../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, Select, Spinner } from '../components/ui';
 import { toApiError } from '../api/client';
 import type { App, Channel, Release } from '../api/types';
 import type { Environment } from '../lib/environments';
@@ -98,7 +99,7 @@ function SortHeader({ column, sort, onSort }: { column: SortColumn; sort: { colu
   );
 }
 
-function ChannelTable({ org, appSlug, channels, releases, envFilter }: { org: string; appSlug: string; channels: Channel[]; releases: Release[]; envFilter: Environment | 'all' }) {
+function ChannelTable({ org, appSlug, channels, releases, envFilter, onOpenHistory }: { org: string; appSlug: string; channels: Channel[]; releases: Release[]; envFilter: Environment | 'all'; onOpenHistory: (channel: Channel) => void }) {
   const [sort, setSort] = useState<{ column: SortColumn; direction: SortDirection }>({ column: 'environment', direction: 'asc' });
 
   const onSort = (column: SortColumn) => {
@@ -119,6 +120,7 @@ function ChannelTable({ org, appSlug, channels, releases, envFilter }: { org: st
             <SortHeader column="environment" sort={sort} onSort={onSort} />
             <SortHeader column="target" sort={sort} onSort={onSort} />
             <SortHeader column="rollout" sort={sort} onSort={onSort} />
+            <th className="px-4 py-2" aria-label="Actions" />
           </tr>
         </thead>
         <tbody>
@@ -140,6 +142,11 @@ function ChannelTable({ org, appSlug, channels, releases, envFilter }: { org: st
               </td>
               <td className="px-4 py-2">
                 <RolloutControl org={org} appSlug={appSlug} channel={channel} />
+              </td>
+              <td className="px-4 py-2 text-right">
+                <Button variant="secondary" data-testid={`channel-history-${channel.name}`} onClick={() => onOpenHistory(channel)}>
+                  History
+                </Button>
               </td>
             </tr>
           ))}
@@ -218,6 +225,49 @@ export function BudgetForm({ app, org }: { app: App; org: string }) {
   );
 }
 
+// Per-channel history drawer (D2): the D1 event stream for one channel,
+// newest first. Loading/error/empty states follow the panel's existing
+// patterns (Spinner, Alert, EmptyState).
+function ChannelHistoryDrawer({ org, appSlug, channel, onClose }: { org: string; appSlug: string; channel: Channel; onClose: () => void }) {
+  const history = useQuery({
+    queryKey: ['channels', org, appSlug, 'history', channel.id],
+    queryFn: () => channelService.history(org, appSlug, channel.name),
+  });
+
+  return (
+    <Modal title={`History — ${channel.name}`} onClose={onClose}>
+      {history.isPending ? <Spinner label="Loading history" /> : null}
+      {history.isError ? (
+        <Alert>
+          {toApiError(history.error).message}{' '}
+          <Button variant="secondary" className="ml-2" onClick={() => history.refetch()}>
+            Retry
+          </Button>
+        </Alert>
+      ) : null}
+      {history.data && history.data.length === 0 ? (
+        <EmptyState title="No recorded history" hint="Events are recorded from the first publish, promote, rollback, or retarget after channel history shipped. Older channels have none." />
+      ) : null}
+      {history.data && history.data.length > 0 ? (
+        <ul className="space-y-2 text-sm" data-testid="channel-history-list">
+          {history.data.map((event) => (
+            <li key={event.id} data-testid="channel-history-event" className="flex items-start justify-between gap-3 rounded-md border border-slate-200 px-3 py-2">
+              <div>
+                <p>
+                  <Badge value={event.event_type} /> <span className="font-mono text-xs">{event.release_version}</span>
+                </p>
+                <p className="text-xs text-slate-500">
+                  {event.actor_name || event.actor_email || 'Unknown actor'} · {formatDateTime(event.created_at)}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Modal>
+  );
+}
+
 // App settings: device key mint/rotate (shown once), size budget, channels, danger zone.
 export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: string }) {
   const role = useAuthStore((s) => s.memberships.find((m) => m.org.slug === org)?.role);
@@ -227,6 +277,7 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
   const [channelName, setChannelName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [historyChannel, setHistoryChannel] = useState<Channel | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   // Same ?env= URL-state convention as the app-detail env switcher: an
   // invalid or absent param means the unfiltered view.
@@ -310,6 +361,7 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
               channels={channels.data ?? []}
               releases={releases.data ?? []}
               envFilter={envFilter}
+              onOpenHistory={setHistoryChannel}
             />
           </div>
         )}
@@ -320,6 +372,8 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
           <Button type="submit" disabled={!channelName.trim() || addChannel.isPending}>Add channel</Button>
         </form>
       </Card>
+
+      {historyChannel ? <ChannelHistoryDrawer org={org} appSlug={appSlug} channel={historyChannel} onClose={() => setHistoryChannel(null)} /> : null}
 
       <Card className="border-red-200">
         <h3 className="font-medium text-red-700">Danger zone</h3>

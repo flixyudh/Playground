@@ -9,6 +9,7 @@ import { AppSettingsPanel } from './app-settings';
 import { useAuthStore } from '../stores/auth';
 import { canPerform } from '../lib/roles';
 import { ENVIRONMENTS, promotedFromVersion } from '../lib/environments';
+import { buildLineage } from '../lib/lineage';
 import { formatBytes, formatDateTime } from '../lib/format';
 import { onEnvironmentChannel, priorReleaseOnChannel, budgetStatus, promoteTargets, sizeDelta, totalBytes } from '../lib/release-metrics';
 import { Alert, Badge, Button, EmptyState, Modal, Spinner } from '../components/ui';
@@ -304,6 +305,36 @@ function PromoteModal({
   );
 }
 
+// Promote lineage strip (D2): renders the promote chain oldest first —
+// version + environment badge per hop, timestamps below. Hidden entirely for
+// releases with no provenance; a missing promoted-from release shows a
+// "chain truncated" note instead of failing the walk.
+function LineageStrip({ releases, release }: { releases: Release[]; release: Release }) {
+  const chain = buildLineage(releases, release);
+  if (!chain) return null;
+
+  return (
+    <div data-testid="lineage-strip" className="rounded-md border border-slate-200 bg-slate-50 p-3">
+      <p className="mb-2 text-xs font-medium uppercase text-slate-500">Promotion lineage</p>
+      <ol className="flex flex-wrap items-center gap-x-1 gap-y-2 text-sm">
+        {chain.map((node, i) => (
+          <li key={node.release.id} className="flex items-center gap-1">
+            {i > 0 ? <span aria-hidden="true" className="text-slate-400">→</span> : null}
+            <span className="rounded-md border border-slate-200 bg-white px-2 py-1">
+              <span className="font-mono text-xs">{node.release.version}</span>{' '}
+              <Badge value={node.release.release_channel} />
+              <span className="block text-xs text-slate-500">{formatDateTime(node.release.published_at ?? node.release.created_at)}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      {chain[0]?.truncated ? (
+        <p data-testid="lineage-truncated" className="mt-2 text-xs text-amber-700">Chain truncated — an earlier promoted-from release is missing.</p>
+      ) : null}
+    </div>
+  );
+}
+
 // Release detail (D2/D3): artifact list with sha256/size/kind from
 // GET /releases/:id, total size and delta vs the prior release on the
 // same channel, plus the warn-only budget outcome: a banner when the
@@ -348,6 +379,7 @@ function ReleaseDetailModal({ release, releases, org, appSlug, onClose }: { rele
           {provenance ? (
             <p data-testid="detail-provenance" className="text-xs text-slate-500">Promoted from {provenance}</p>
           ) : null}
+          <LineageStrip releases={releases} release={detail.data.release} />
           <p className="font-medium text-slate-900">
             Artifacts ({detail.data.artifacts.length})
             {currentBytes != null ? ` · total ${formatBytes(currentBytes)}` : ''}
