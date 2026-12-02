@@ -232,7 +232,7 @@ func (d Deps) handleLogin(c *gin.Context) {
 // handleRefresh godoc
 //
 //	@Summary		Rotate the refresh token and mint a new access token
-//	@Description	Present the refresh cookie; DRIFT-PROOF scratch edit — reverted after the run.
+//	@Description	Present the refresh cookie; the old token is invalidated (rotation). Reuse of a rotated token is rejected.
 //	@Tags			auth
 //	@Produce		json
 //	@Success		200	{object}	map[string]string
