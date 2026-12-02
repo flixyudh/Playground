@@ -1,0 +1,230 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"flota/server/internal/auth"
+	"flota/server/internal/domain"
+)
+
+type createAppReq struct {
+	Name           string `json:"name" binding:"required"`
+	Slug           string `json:"slug"`
+	Kind           string `json:"kind" binding:"required,oneof=host mini"`
+	BundleID       string `json:"bundle_id"`
+	MinHostVersion string `json:"min_host_version"`
+}
+
+// handleCreateApp godoc
+//
+//	@Summary	Register an app (host or mini) in the org
+//	@Tags		apps
+//	@Accept		json
+//	@Produce	json
+//	@Param		body	body		createAppReq	true	"App"
+//	@Success	201		{object}	domain.App
+//	@Router		/api/v1/orgs/{slug}/apps [post]
+func (d Deps) handleCreateApp(c *gin.Context) {
+	ctx := orgOf(c)
+	var req createAppReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	slug := slugify(req.Slug)
+	if slug == "" {
+		slug = slugify(req.Name)
+	}
+	minHost := req.MinHostVersion
+	if minHost == "" {
+		minHost = "0.0.0"
+	}
+	app := domain.App{
+		OrgID: ctx.Org.ID, Name: req.Name, Slug: slug,
+		Kind: domain.AppKind(req.Kind), BundleID: req.BundleID, MinHostVersion: minHost,
+	}
+	if err := d.DB.Create(&app).Error; err != nil {
+		if err := d.DB.First(&domain.App{}, "org_id = ? AND slug = ?", ctx.Org.ID, slug).Error; err == nil {
+			fail(c, http.StatusConflict, "app slug already exists in this org")
+			return
+		}
+		failDB(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, app)
+}
+
+// handleListApps godoc
+//
+//	@Summary	List apps in the org
+//	@Tags		apps
+//	@Produce	json
+//	@Success	200	{array}	domain.App
+//	@Router		/api/v1/orgs/{slug}/apps [get]
+func (d Deps) handleListApps(c *gin.Context) {
+	ctx := orgOf(c)
+	apps := []domain.App{}
+	d.DB.Where("org_id = ?", ctx.Org.ID).Find(&apps)
+	c.JSON(http.StatusOK, apps)
+}
+
+// handleGetApp godoc
+//
+//	@Summary	Get an app by slug
+//	@Tags		apps
+//	@Produce	json
+//	@Success	200	{object}	domain.App
+//	@Router		/api/v1/orgs/{slug}/apps/{app} [get]
+func (d Deps) handleGetApp(c *gin.Context) {
+	ctx := orgOf(c)
+	app, ok := d.appOf(c, ctx.Org)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, app)
+}
+
+// handleUpdateApp godoc
+//
+//	@Summary	Update app settings (admin)
+//	@Tags		apps
+//	@Accept		json
+//	@Produce	json
+//	@Success	200	{object}	domain.App
+//	@Router		/api/v1/orgs/{slug}/apps/{app} [patch]
+func (d Deps) handleUpdateApp(c *gin.Context) {
+	ctx := orgOf(c)
+	app, ok := d.appOf(c, ctx.Org)
+	if !ok {
+		return
+	}
+	var req struct {
+		Name           *string `json:"name"`
+		BundleID       *string `json:"bundle_id"`
+		MinHostVersion *string `json:"min_host_version"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	updates := map[string]any{}
+	if req.Name != nil {
+		updates["name"] = *req.Name
+	}
+	if req.BundleID != nil {
+		updates["bundle_id"] = *req.BundleID
+	}
+	if req.MinHostVersion != nil {
+		updates["min_host_version"] = *req.MinHostVersion
+	}
+	if len(updates) > 0 {
+		if err := d.DB.Model(app).Updates(updates).Error; err != nil {
+			failDB(c, err)
+			return
+		}
+	}
+	c.JSON(http.StatusOK, app)
+}
+
+// handleDeleteApp godoc
+//
+//	@Summary	Delete an app and its releases (admin)
+//	@Tags		apps
+//	@Success	200	{object}	map[string]string
+//	@Router		/api/v1/orgs/{slug}/apps/{app} [delete]
+func (d Deps) handleDeleteApp(c *gin.Context) {
+	ctx := orgOf(c)
+	app, ok := d.appOf(c, ctx.Org)
+	if !ok {
+		return
+	}
+	if err := d.DB.Delete(app).Error; err != nil {
+		failDB(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"deleted": true})
+}
+
+type deviceKeyCreated struct {
+	Key   string `json:"key"` // shown exactly once
+	AppID string `json:"app_id"`
+}
+
+// handleMintDeviceKey godoc
+//
+//	@Summary	Mint or rotate the app's device key (admin); plaintext shown once
+//	@Tags		apps
+//	@Success	201	{object}	deviceKeyCreated
+//	@Router		/api/v1/orgs/{slug}/apps/{app}/device-key [post]
+func (d Deps) handleMintDeviceKey(c *gin.Context) {
+	ctx := orgOf(c)
+	app, ok := d.appOf(c, ctx.Org)
+	if !ok {
+		return
+	}
+	raw, err := auth.RandomToken(32)
+	if err != nil {
+		failDB(c, err)
+		return
+	}
+	if err := d.DB.Model(app).Update("device_key_hash", auth.HashToken(raw)).Error; err != nil {
+		failDB(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, deviceKeyCreated{Key: raw, AppID: app.ID.String()})
+}
+
+type createChannelReq struct {
+	Name string `json:"name" binding:"required"`
+}
+
+// handleCreateChannel godoc
+//
+//	@Summary	Create a release channel (admin)
+//	@Tags		channels
+//	@Accept		json
+//	@Produce	json
+//	@Success	201	{object}	domain.Channel
+//	@Router		/api/v1/orgs/{slug}/apps/{app}/channels [post]
+func (d Deps) handleCreateChannel(c *gin.Context) {
+	ctx := orgOf(c)
+	app, ok := d.appOf(c, ctx.Org)
+	if !ok {
+		return
+	}
+	var req createChannelReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	ch := domain.Channel{AppID: app.ID, Name: req.Name}
+	if err := d.DB.Create(&ch).Error; err != nil {
+		if d.DB.First(&domain.Channel{}, "app_id = ? AND name = ?", app.ID, req.Name).Error == nil {
+			fail(c, http.StatusConflict, "channel already exists")
+			return
+		}
+		failDB(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, ch)
+}
+
+// handleListChannels godoc
+//
+//	@Summary	List the app's channels and their targets
+//	@Tags		channels
+//	@Produce	json
+//	@Success	200	{array}	domain.Channel
+//	@Router		/api/v1/orgs/{slug}/apps/{app}/channels [get]
+func (d Deps) handleListChannels(c *gin.Context) {
+	ctx := orgOf(c)
+	app, ok := d.appOf(c, ctx.Org)
+	if !ok {
+		return
+	}
+	channels := []domain.Channel{}
+	d.DB.Where("app_id = ?", app.ID).Find(&channels)
+	c.JSON(http.StatusOK, channels)
+}
