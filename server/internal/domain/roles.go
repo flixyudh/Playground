@@ -27,13 +27,13 @@ func RoleAtLeast(has, want Role) bool {
 
 // Permission names used by the API layer.
 const (
-	PermReadOrg         = "org.read"
-	PermManageApps      = "apps.manage"      // create/mutate apps, channels, device keys
-	PermUploadDraft     = "releases.draft"   // create drafts, upload artifacts
-	PermPublishRelease  = "releases.publish" // publish, rollback, delete
-	PermManageMembers   = "members.manage"   // invite, set roles, remove
-	PermManageOrg       = "org.manage"       // update, delete org
-	PermMintAPIToken    = "tokens.mint"      // create/revoke org API tokens
+	PermReadOrg        = "org.read"
+	PermManageApps     = "apps.manage"      // create/mutate apps, channels, device keys
+	PermUploadDraft    = "releases.draft"   // create drafts, upload artifacts
+	PermPublishRelease = "releases.publish" // publish, rollback, delete
+	PermManageMembers  = "members.manage"   // invite, set roles, remove
+	PermManageOrg      = "org.manage"       // update, delete org
+	PermMintAPIToken   = "tokens.mint"      // create/revoke org API tokens
 )
 
 // CanPerform applies the spec role matrix:

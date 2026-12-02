@@ -354,6 +354,61 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/me/sessions": {
+            "get": {
+                "description": "Includes every live and revoked session for the authenticated user; the current one is flagged.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sessions"
+                ],
+                "summary": "List the caller's sessions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server_internal_api.sessionListResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/sessions/{id}": {
+            "delete": {
+                "description": "Metadata-only: the session row is stamped revoked; the next authenticated request on it fails. Sessions belonging to other users 404.",
+                "tags": [
+                    "sessions"
+                ],
+                "summary": "Revoke one of the caller's sessions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Session id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/flota_server_internal_domain.Session"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/orgs": {
             "get": {
                 "produces": [
@@ -681,6 +736,12 @@ const docTemplate = `{
                         "description": "release|platform|version (default platform)",
                         "name": "by",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Restrict to events attributed to releases on this channel",
+                        "name": "channel",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -738,6 +799,90 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/orgs/{slug}/apps/{app}/channels/{channel}": {
+            "patch": {
+                "description": "Sets the share of devices that resolve the channel target (0-100) and/or re-points the channel's target release. Either or both fields may be sent. Below 100, out-of-cohort devices fall back to the channel's previous servable release instead of erroring. Raising the percentage only adds devices; v1 has no force flags or auto-halt. Every pointer move is recorded in the channel's history.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "channels"
+                ],
+                "summary": "Update a channel's rollout percentage or move its target",
+                "parameters": [
+                    {
+                        "description": "Rollout percentage and/or target release id",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server_internal_api.updateChannelReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/flota_server_internal_domain.Channel"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/orgs/{slug}/apps/{app}/channels/{channel}/history": {
+            "get": {
+                "description": "Every recorded pointer event for the channel (targeted, promoted, published, rolled_back), newest first, with the served release version and actor identity joined in. Channels that predate recording return an empty list, not an error.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "channels"
+                ],
+                "summary": "Get a channel's target history",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/server_internal_api.channelEventView"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/orgs/{slug}/apps/{app}/device-key": {
             "post": {
                 "tags": [
@@ -749,6 +894,49 @@ const docTemplate = `{
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/server_internal_api.deviceKeyCreated"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/orgs/{slug}/apps/{app}/devices": {
+            "get": {
+                "description": "Devices are upserted by resolve (touchDevice). Each row carries the release version of the device's most recent analytics event that was attributed to a release; unattributed events leave it empty.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "inventory"
+                ],
+                "summary": "List an app's devices (paginated)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Page size (1..200, default 50)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page offset (default 0)",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server_internal_api.deviceListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -802,6 +990,49 @@ const docTemplate = `{
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/server_internal_api.releaseCreated"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/orgs/{slug}/apps/{app}/releases/{id}/promote": {
+            "post": {
+                "description": "Creates a new release row in the target environment channel sharing the source artifact objects (no byte copies in storage), records promoted_from_release_id provenance, moves the target environment pointer, and supersedes its previous target. Fixed order staging → beta → production; backward and same-environment promotes are refused.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "releases"
+                ],
+                "summary": "Promote a published release to a later environment",
+                "parameters": [
+                    {
+                        "description": "Target environment",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server_internal_api.promoteReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/flota_server_internal_domain.Release"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -1305,6 +1536,10 @@ const docTemplate = `{
                 "org_id": {
                     "type": "string"
                 },
+                "size_budget_bytes": {
+                    "description": "SizeBudgetBytes is the warn-only publish budget: total reported\nartifact size strictly above it marks the release with a warning\n(BudgetWarning) but never fails the publish. Null = no budget.",
+                    "type": "integer"
+                },
                 "slug": {
                     "type": "string"
                 },
@@ -1339,6 +1574,23 @@ const docTemplate = `{
                 "ArtifactAsset"
             ]
         },
+        "flota_server_internal_domain.BudgetWarning": {
+            "type": "object",
+            "properties": {
+                "actual_bytes": {
+                    "type": "integer"
+                },
+                "budget_bytes": {
+                    "type": "integer"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "previous_bytes": {
+                    "type": "integer"
+                }
+            }
+        },
         "flota_server_internal_domain.Channel": {
             "type": "object",
             "properties": {
@@ -1354,6 +1606,9 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "rollout_percentage": {
+                    "type": "integer"
+                },
                 "target_release_id": {
                     "type": "string"
                 },
@@ -1361,6 +1616,33 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
+        },
+        "flota_server_internal_domain.ChannelTargetEventType": {
+            "type": "string",
+            "enum": [
+                "targeted",
+                "promoted",
+                "published",
+                "rolled_back"
+            ],
+            "x-enum-comments": {
+                "ChannelEventPromoted": "handlePromote moved the pointer",
+                "ChannelEventPublished": "handlePublish moved the pointer",
+                "ChannelEventRolledBack": "handleRollback moved the pointer",
+                "ChannelEventTargeted": "manual retarget (PATCH channel)"
+            },
+            "x-enum-descriptions": [
+                "manual retarget (PATCH channel)",
+                "handlePromote moved the pointer",
+                "handlePublish moved the pointer",
+                "handleRollback moved the pointer"
+            ],
+            "x-enum-varnames": [
+                "ChannelEventTargeted",
+                "ChannelEventPromoted",
+                "ChannelEventPublished",
+                "ChannelEventRolledBack"
+            ]
         },
         "flota_server_internal_domain.Invitation": {
             "type": "object",
@@ -1431,6 +1713,14 @@ const docTemplate = `{
                 "app_id": {
                     "type": "string"
                 },
+                "budget_warning": {
+                    "description": "BudgetWarning is set when publish completed but the release's total\nartifact size strictly exceeded the app's size budget.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/flota_server_internal_domain.BudgetWarning"
+                        }
+                    ]
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -1445,6 +1735,9 @@ const docTemplate = `{
                 },
                 "platform": {
                     "$ref": "#/definitions/flota_server_internal_domain.Platform"
+                },
+                "promoted_from_release_id": {
+                    "type": "string"
                 },
                 "published_at": {
                     "type": "string"
@@ -1510,6 +1803,35 @@ const docTemplate = `{
                 "RuntimeHermes"
             ]
         },
+        "flota_server_internal_domain.Session": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "ip": {
+                    "type": "string"
+                },
+                "revoked_at": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "user_agent": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
         "server_internal_api.ResolveCache": {
             "type": "object",
             "properties": {
@@ -1546,6 +1868,20 @@ const docTemplate = `{
                 },
                 "release": {
                     "type": "string"
+                },
+                "rollout": {
+                    "$ref": "#/definitions/server_internal_api.ResolveRollout"
+                }
+            }
+        },
+        "server_internal_api.ResolveRollout": {
+            "type": "object",
+            "properties": {
+                "in_cohort": {
+                    "type": "boolean"
+                },
+                "percentage": {
+                    "type": "integer"
                 }
             }
         },
@@ -1637,6 +1973,41 @@ const docTemplate = `{
                 "new_password": {
                     "type": "string",
                     "minLength": 8
+                }
+            }
+        },
+        "server_internal_api.channelEventView": {
+            "type": "object",
+            "properties": {
+                "actor_email": {
+                    "type": "string"
+                },
+                "actor_id": {
+                    "type": "string"
+                },
+                "actor_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "event_type": {
+                    "$ref": "#/definitions/flota_server_internal_domain.ChannelTargetEventType"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "payload": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "release_id": {
+                    "type": "string"
+                },
+                "release_version": {
+                    "type": "string"
                 }
             }
         },
@@ -1762,6 +2133,58 @@ const docTemplate = `{
                 }
             }
         },
+        "server_internal_api.deviceListResponse": {
+            "type": "object",
+            "properties": {
+                "devices": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server_internal_api.deviceRow"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "server_internal_api.deviceRow": {
+            "type": "object",
+            "properties": {
+                "app_id": {
+                    "type": "string"
+                },
+                "first_seen_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_release_version": {
+                    "type": "string"
+                },
+                "last_seen_at": {
+                    "type": "string"
+                },
+                "model": {
+                    "type": "string"
+                },
+                "org_id": {
+                    "type": "string"
+                },
+                "os_version": {
+                    "type": "string"
+                },
+                "platform": {
+                    "type": "string"
+                }
+            }
+        },
         "server_internal_api.ingestReq": {
             "type": "object",
             "required": [
@@ -1823,6 +2246,17 @@ const docTemplate = `{
                 }
             }
         },
+        "server_internal_api.promoteReq": {
+            "type": "object",
+            "required": [
+                "to"
+            ],
+            "properties": {
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
         "server_internal_api.registerReq": {
             "type": "object",
             "required": [
@@ -1854,6 +2288,14 @@ const docTemplate = `{
                         "$ref": "#/definitions/server_internal_api.artifactUpload"
                     }
                 },
+                "budget_warning": {
+                    "description": "BudgetWarning is set when publish completed but the release's total\nartifact size strictly exceeded the app's size budget.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/flota_server_internal_domain.BudgetWarning"
+                        }
+                    ]
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -1868,6 +2310,9 @@ const docTemplate = `{
                 },
                 "platform": {
                     "$ref": "#/definitions/flota_server_internal_domain.Platform"
+                },
+                "promoted_from_release_id": {
+                    "type": "string"
                 },
                 "published_at": {
                     "type": "string"
@@ -1908,6 +2353,49 @@ const docTemplate = `{
                 }
             }
         },
+        "server_internal_api.sessionListResponse": {
+            "type": "object",
+            "properties": {
+                "sessions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server_internal_api.sessionRow"
+                    }
+                }
+            }
+        },
+        "server_internal_api.sessionRow": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "current": {
+                    "type": "boolean"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "ip": {
+                    "type": "string"
+                },
+                "revoked_at": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "user_agent": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
         "server_internal_api.tokenReq": {
             "type": "object",
             "required": [
@@ -1915,6 +2403,17 @@ const docTemplate = `{
             ],
             "properties": {
                 "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "server_internal_api.updateChannelReq": {
+            "type": "object",
+            "properties": {
+                "rollout_percentage": {
+                    "type": "integer"
+                },
+                "target_release_id": {
                     "type": "string"
                 }
             }

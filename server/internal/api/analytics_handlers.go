@@ -24,6 +24,7 @@ var validMetrics = map[string]bool{
 //	@Param		to		query	string	false	"RFC3339 end (default now)"
 //	@Param		groupBy	query	string	false	"hour|day (default day)"
 //	@Param		by		query	string	false	"release|platform|version (default platform)"
+//	@Param		channel	query	string	false	"Restrict to events attributed to releases on this channel"
 //	@Tags		analytics
 //	@Produce	json
 //	@Success	200	{array}	analytics.AggRow
@@ -67,7 +68,7 @@ func (d Deps) handleAppAnalytics(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "by must be release, platform, or version")
 		return
 	}
-	rows, err := analytics.Aggregate(d.DB, app.ID, metric, bucket, by, from, to)
+	rows, err := analytics.Aggregate(d.DB, app.ID, metric, bucket, by, c.Query("channel"), from, to)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, "query failed")
 		return

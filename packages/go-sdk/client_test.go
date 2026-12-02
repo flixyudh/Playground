@@ -113,6 +113,9 @@ func TestResolveContract(t *testing.T) {
 	if got.Cache.MaxAgeSec != 300 {
 		t.Errorf("cache.maxAgeSec: %d", got.Cache.MaxAgeSec)
 	}
+	if got.Rollout != nil {
+		t.Errorf("100%% (no rollout key) must leave Rollout nil, got %+v", got.Rollout)
+	}
 
 	req := ts.last(t)
 	if req.Method != http.MethodGet {
@@ -143,6 +146,30 @@ func indexOf(s, sub string) int {
 		}
 	}
 	return -1
+}
+
+// TestResolveRolloutDecode: a partial-rollout resolve response decodes the
+// rollout object read-only — the server buckets devices, never the SDK.
+func TestResolveRolloutDecode(t *testing.T) {
+	ts := newTestServer(t, func(t *testing.T, w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"app":"acme-app","release":"2.0.0","channel":"production",`+
+			`"entry":"https://storage.example.com/mf-manifest.json?sig=abc",`+
+			`"integrity":{"sha256":"deadbeef"},"cache":{"maxAgeSec":300},`+
+			`"rollout":{"percentage":25,"in_cohort":true}}`)
+	})
+	c := newTestClient(t, ts)
+
+	got, err := c.Resolve(context.Background(), ResolveOptions{App: "acme-app"})
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if got.Rollout == nil {
+		t.Fatalf("rollout object must decode, got %+v", got)
+	}
+	if got.Rollout.Percentage != 25 || !got.Rollout.InCohort {
+		t.Errorf("rollout fields: %+v", got.Rollout)
+	}
 }
 
 // TestResolveErrorPaths covers 401 (unknown key), 404 (resolve miss) and
@@ -377,8 +404,9 @@ func TestReporterRetriesFailedBatch(t *testing.T) {
 		}
 		mu.Lock()
 		attempts = append(attempts, ids)
+		failing := fail
 		mu.Unlock()
-		if fail {
+		if failing {
 			w.WriteHeader(500)
 			fmt.Fprint(w, `{"error":"internal error"}`)
 			return
@@ -409,7 +437,6 @@ func TestReporterRetriesFailedBatch(t *testing.T) {
 	if err := r.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
-
 	mu.Lock()
 	defer mu.Unlock()
 	if len(attempts) < 2 {

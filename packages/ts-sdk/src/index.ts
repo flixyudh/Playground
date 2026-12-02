@@ -4,6 +4,7 @@
  */
 
 export * from './types.js';
+export { ENVIRONMENTS, canPromoteTo, isEnvironment, type Environment } from './environments.js';
 export {
   ApiError,
   buildUrl,
@@ -26,11 +27,18 @@ export {
 export {
   APP_KEY_HEADER,
   DeviceClient,
+  IntegrityMismatchError,
   OfflineError,
+  isResolveResponse,
   sha256Hex,
   verifyBundleIntegrity,
   type DeviceClientOptions,
 } from './device.js';
+export {
+  MemoryStorageAdapter,
+  resolveCacheKey,
+  type ResolveStorageAdapter,
+} from './storage.js';
 export {
   AnalyticsReporter,
   newEventId,
@@ -40,9 +48,12 @@ export {
 export {
   createScriptResolver,
   isContainerScript,
+  normalizeVerify,
   type ResolverOptions,
   type ScriptRequest,
   type ScriptResolution,
   type ScriptResolver,
+  type VerifyMismatchInfo,
+  type VerifyOptions,
 } from './repack.js';
-export { createFlota, type FlotaOptions, type FlotaRuntime } from './flota.js';
+export { createFlota, type AutoEventsOptions, type FlotaOptions, type FlotaRuntime } from './flota.js';

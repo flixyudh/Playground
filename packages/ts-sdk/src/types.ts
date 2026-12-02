@@ -64,6 +64,8 @@ export interface App extends Timestamped {
   kind: AppKind;
   bundle_id: string;
   min_host_version: string;
+  /** Warn-only publish budget in bytes; null/absent = no budget. */
+  size_budget_bytes?: number | null;
 }
 
 export interface Release extends Timestamped {
@@ -77,6 +79,17 @@ export interface Release extends Timestamped {
   published_at: string | null;
   rolled_back_at: string | null;
   created_by: string | null;
+  /** Set on releases created by promote: the release this one was promoted from. */
+  promoted_from_release_id?: string | null;
+  /** Set when publish completed but the release strictly exceeded the app's size budget. */
+  budget_warning?: BudgetWarning | null;
+}
+
+export interface BudgetWarning {
+  code: 'size_budget_exceeded';
+  budget_bytes: number;
+  actual_bytes: number;
+  previous_bytes: number | null;
 }
 
 export interface ReleaseArtifact extends Timestamped {
@@ -91,6 +104,8 @@ export interface Channel extends Timestamped {
   app_id: string;
   name: string;
   target_release_id: string | null;
+  /** Staged-rollout share of devices resolving the target (0-100, default 100). */
+  rollout_percentage: number;
 }
 
 // --- Device surface (per-app key, X-FloTA-App-Key) ---
@@ -107,6 +122,12 @@ export interface ResolveResponse {
   entry: string;
   integrity: { sha256: string };
   cache: { maxAgeSec: number };
+  /**
+   * Staged-rollout state, present only while a rollout is active on the
+   * channel (< 100%). Read-only: the server buckets devices — the SDK
+   * never decides cohorts client-side.
+   */
+  rollout?: { percentage: number; in_cohort: boolean };
 }
 
 export interface ResolveParams {
@@ -212,6 +233,8 @@ export interface UpdateAppInput {
   name?: string;
   bundle_id?: string;
   min_host_version?: string;
+  /** Size budget in bytes; null clears it. */
+  size_budget_bytes?: number | null;
 }
 
 export interface ArtifactInput {

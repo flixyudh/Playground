@@ -1,7 +1,10 @@
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../src/http.js';
 import { FlotaClient } from '../src/client.js';
-import type { ReleaseCreated, User } from '../src/types.js';
+import { canPromoteTo, isEnvironment } from '../src/index.js';
+import type { Release, ReleaseCreated, User } from '../src/types.js';
 
 const USER: User = {
   id: '018f0000-0000-7000-8000-000000000001',
@@ -105,6 +108,34 @@ describe('FlotaClient orgs, tokens, and error mapping', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).status).toBe(404);
     expect((err as ApiError).body).toEqual({ error: 'organization not found' });
+  });
+});
+
+describe('FlotaClient.promoteRelease — environments & promote (Tier 1)', () => {
+  it('POSTs the target environment to the promote route and returns the promoted release', async () => {
+    const promoted = JSON.parse(
+      await readFile(fileURLToPath(new URL('./fixtures/promote-200.json', import.meta.url)), 'utf8'),
+    ) as Release;
+    const impl = vi.fn().mockResolvedValue(ok(promoted));
+    const out = await client(impl).promoteRelease('acme', 'checkout-mini', promoted.id, 'beta');
+    expect(out).toEqual(promoted);
+    const [url, init] = impl.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`https://api.flota.test/api/v1/orgs/acme/apps/checkout-mini/releases/${promoted.id}/promote`);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual({ to: 'beta' });
+    expect(out.promoted_from_release_id).toBe(promoted.promoted_from_release_id);
+  });
+
+  it('canPromoteTo pins the environment order; isEnvironment gates reserved names', () => {
+    expect(canPromoteTo('staging', 'beta')).toBe(true);
+    expect(canPromoteTo('staging', 'production')).toBe(true);
+    expect(canPromoteTo('beta', 'production')).toBe(true);
+    expect(canPromoteTo('beta', 'staging')).toBe(false); // backward → rollback
+    expect(canPromoteTo('production', 'staging')).toBe(false);
+    expect(canPromoteTo('production', 'production')).toBe(false); // same-env no-op
+    expect(canPromoteTo('staging', 'staging')).toBe(false);
+    expect(isEnvironment('production')).toBe(true);
+    expect(isEnvironment('canary')).toBe(false); // custom channels are not environments
   });
 });
 

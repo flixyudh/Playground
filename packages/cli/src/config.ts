@@ -20,6 +20,8 @@ export interface FlotaConfig {
   serverUrl: string;
   currentOrg: string | null;
   session: FlotaSession | null;
+  /** API token for CI/bearer mode (flota login --token); preferred over the session. */
+  apiToken: string | null;
 }
 
 export function configDir(): string {
@@ -31,7 +33,7 @@ export function configPath(): string {
 }
 
 export function emptyConfig(): FlotaConfig {
-  return { serverUrl: 'http://localhost:8080', currentOrg: null, session: null };
+  return { serverUrl: 'http://localhost:8080', currentOrg: null, session: null, apiToken: null };
 }
 
 /** Pure: merge a partial update onto a config object. */

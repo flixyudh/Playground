@@ -71,6 +71,12 @@ definitions:
         type: string
       org_id:
         type: string
+      size_budget_bytes:
+        description: |-
+          SizeBudgetBytes is the warn-only publish budget: total reported
+          artifact size strictly above it marks the release with a warning
+          (BudgetWarning) but never fails the publish. Null = no budget.
+        type: integer
       slug:
         type: string
       updated_at:
@@ -96,6 +102,17 @@ definitions:
     - ArtifactContainer
     - ArtifactChunk
     - ArtifactAsset
+  flota_server_internal_domain.BudgetWarning:
+    properties:
+      actual_bytes:
+        type: integer
+      budget_bytes:
+        type: integer
+      code:
+        type: string
+      previous_bytes:
+        type: integer
+    type: object
   flota_server_internal_domain.Channel:
     properties:
       app_id:
@@ -106,11 +123,35 @@ definitions:
         type: string
       name:
         type: string
+      rollout_percentage:
+        type: integer
       target_release_id:
         type: string
       updated_at:
         type: string
     type: object
+  flota_server_internal_domain.ChannelTargetEventType:
+    enum:
+    - targeted
+    - promoted
+    - published
+    - rolled_back
+    type: string
+    x-enum-comments:
+      ChannelEventPromoted: handlePromote moved the pointer
+      ChannelEventPublished: handlePublish moved the pointer
+      ChannelEventRolledBack: handleRollback moved the pointer
+      ChannelEventTargeted: manual retarget (PATCH channel)
+    x-enum-descriptions:
+    - manual retarget (PATCH channel)
+    - handlePromote moved the pointer
+    - handlePublish moved the pointer
+    - handleRollback moved the pointer
+    x-enum-varnames:
+    - ChannelEventTargeted
+    - ChannelEventPromoted
+    - ChannelEventPublished
+    - ChannelEventRolledBack
   flota_server_internal_domain.Invitation:
     properties:
       accepted_at:
@@ -157,6 +198,12 @@ definitions:
     properties:
       app_id:
         type: string
+      budget_warning:
+        allOf:
+        - $ref: '#/definitions/flota_server_internal_domain.BudgetWarning'
+        description: |-
+          BudgetWarning is set when publish completed but the release's total
+          artifact size strictly exceeded the app's size budget.
       created_at:
         type: string
       created_by:
@@ -167,6 +214,8 @@ definitions:
         type: string
       platform:
         $ref: '#/definitions/flota_server_internal_domain.Platform'
+      promoted_from_release_id:
+        type: string
       published_at:
         type: string
       release_channel:
@@ -214,6 +263,25 @@ definitions:
     x-enum-varnames:
     - RuntimeJSC
     - RuntimeHermes
+  flota_server_internal_domain.Session:
+    properties:
+      created_at:
+        type: string
+      expires_at:
+        type: string
+      id:
+        type: string
+      ip:
+        type: string
+      revoked_at:
+        type: string
+      updated_at:
+        type: string
+      user_agent:
+        type: string
+      user_id:
+        type: string
+    type: object
   server_internal_api.ResolveCache:
     properties:
       maxAgeSec:
@@ -238,6 +306,15 @@ definitions:
         $ref: '#/definitions/server_internal_api.ResolveIntegrity'
       release:
         type: string
+      rollout:
+        $ref: '#/definitions/server_internal_api.ResolveRollout'
+    type: object
+  server_internal_api.ResolveRollout:
+    properties:
+      in_cohort:
+        type: boolean
+      percentage:
+        type: integer
     type: object
   server_internal_api.apiTokenCreated:
     properties:
@@ -299,6 +376,29 @@ definitions:
     required:
     - current_password
     - new_password
+    type: object
+  server_internal_api.channelEventView:
+    properties:
+      actor_email:
+        type: string
+      actor_id:
+        type: string
+      actor_name:
+        type: string
+      created_at:
+        type: string
+      event_type:
+        $ref: '#/definitions/flota_server_internal_domain.ChannelTargetEventType'
+      id:
+        type: string
+      payload:
+        items:
+          type: integer
+        type: array
+      release_id:
+        type: string
+      release_version:
+        type: string
     type: object
   server_internal_api.createAppReq:
     properties:
@@ -384,6 +484,40 @@ definitions:
         description: shown exactly once
         type: string
     type: object
+  server_internal_api.deviceListResponse:
+    properties:
+      devices:
+        items:
+          $ref: '#/definitions/server_internal_api.deviceRow'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
+    type: object
+  server_internal_api.deviceRow:
+    properties:
+      app_id:
+        type: string
+      first_seen_at:
+        type: string
+      id:
+        type: string
+      last_release_version:
+        type: string
+      last_seen_at:
+        type: string
+      model:
+        type: string
+      org_id:
+        type: string
+      os_version:
+        type: string
+      platform:
+        type: string
+    type: object
   server_internal_api.ingestReq:
     properties:
       events:
@@ -424,6 +558,13 @@ definitions:
       user_id:
         type: string
     type: object
+  server_internal_api.promoteReq:
+    properties:
+      to:
+        type: string
+    required:
+    - to
+    type: object
   server_internal_api.registerReq:
     properties:
       email:
@@ -445,6 +586,12 @@ definitions:
         items:
           $ref: '#/definitions/server_internal_api.artifactUpload'
         type: array
+      budget_warning:
+        allOf:
+        - $ref: '#/definitions/flota_server_internal_domain.BudgetWarning'
+        description: |-
+          BudgetWarning is set when publish completed but the release's total
+          artifact size strictly exceeded the app's size budget.
       created_at:
         type: string
       created_by:
@@ -455,6 +602,8 @@ definitions:
         type: string
       platform:
         $ref: '#/definitions/flota_server_internal_domain.Platform'
+      promoted_from_release_id:
+        type: string
       published_at:
         type: string
       release_channel:
@@ -481,12 +630,47 @@ definitions:
     - new_password
     - token
     type: object
+  server_internal_api.sessionListResponse:
+    properties:
+      sessions:
+        items:
+          $ref: '#/definitions/server_internal_api.sessionRow'
+        type: array
+    type: object
+  server_internal_api.sessionRow:
+    properties:
+      created_at:
+        type: string
+      current:
+        type: boolean
+      expires_at:
+        type: string
+      id:
+        type: string
+      ip:
+        type: string
+      revoked_at:
+        type: string
+      updated_at:
+        type: string
+      user_agent:
+        type: string
+      user_id:
+        type: string
+    type: object
   server_internal_api.tokenReq:
     properties:
       token:
         type: string
     required:
     - token
+    type: object
+  server_internal_api.updateChannelReq:
+    properties:
+      rollout_percentage:
+        type: integer
+      target_release_id:
+        type: string
     type: object
   server_internal_api.userResp:
     properties:
@@ -725,6 +909,44 @@ paths:
       summary: Current user and memberships
       tags:
       - auth
+  /api/v1/me/sessions:
+    get:
+      description: Includes every live and revoked session for the authenticated user;
+        the current one is flagged.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server_internal_api.sessionListResponse'
+      summary: List the caller's sessions
+      tags:
+      - sessions
+  /api/v1/me/sessions/{id}:
+    delete:
+      description: 'Metadata-only: the session row is stamped revoked; the next authenticated
+        request on it fails. Sessions belonging to other users 404.'
+      parameters:
+      - description: Session id
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.Session'
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Revoke one of the caller's sessions
+      tags:
+      - sessions
   /api/v1/orgs:
     get:
       produces:
@@ -933,6 +1155,10 @@ paths:
         in: query
         name: by
         type: string
+      - description: Restrict to events attributed to releases on this channel
+        in: query
+        name: channel
+        type: string
       produces:
       - application/json
       responses:
@@ -972,6 +1198,69 @@ paths:
       summary: Create a release channel (admin)
       tags:
       - channels
+  /api/v1/orgs/{slug}/apps/{app}/channels/{channel}:
+    patch:
+      consumes:
+      - application/json
+      description: Sets the share of devices that resolve the channel target (0-100)
+        and/or re-points the channel's target release. Either or both fields may be
+        sent. Below 100, out-of-cohort devices fall back to the channel's previous
+        servable release instead of erroring. Raising the percentage only adds devices;
+        v1 has no force flags or auto-halt. Every pointer move is recorded in the
+        channel's history.
+      parameters:
+      - description: Rollout percentage and/or target release id
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server_internal_api.updateChannelReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.Channel'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update a channel's rollout percentage or move its target
+      tags:
+      - channels
+  /api/v1/orgs/{slug}/apps/{app}/channels/{channel}/history:
+    get:
+      description: Every recorded pointer event for the channel (targeted, promoted,
+        published, rolled_back), newest first, with the served release version and
+        actor identity joined in. Channels that predate recording return an empty
+        list, not an error.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/server_internal_api.channelEventView'
+            type: array
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get a channel's target history
+      tags:
+      - channels
   /api/v1/orgs/{slug}/apps/{app}/device-key:
     post:
       responses:
@@ -982,6 +1271,36 @@ paths:
       summary: Mint or rotate the app's device key (admin); plaintext shown once
       tags:
       - apps
+  /api/v1/orgs/{slug}/apps/{app}/devices:
+    get:
+      description: Devices are upserted by resolve (touchDevice). Each row carries
+        the release version of the device's most recent analytics event that was attributed
+        to a release; unattributed events leave it empty.
+      parameters:
+      - description: Page size (1..200, default 50)
+        in: query
+        name: limit
+        type: integer
+      - description: Page offset (default 0)
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server_internal_api.deviceListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: List an app's devices (paginated)
+      tags:
+      - inventory
   /api/v1/orgs/{slug}/apps/{app}/releases:
     get:
       produces:
@@ -1014,6 +1333,38 @@ paths:
           schema:
             $ref: '#/definitions/server_internal_api.releaseCreated'
       summary: Create a release draft and mint presigned PUTs for its artifacts
+      tags:
+      - releases
+  /api/v1/orgs/{slug}/apps/{app}/releases/{id}/promote:
+    post:
+      consumes:
+      - application/json
+      description: Creates a new release row in the target environment channel sharing
+        the source artifact objects (no byte copies in storage), records promoted_from_release_id
+        provenance, moves the target environment pointer, and supersedes its previous
+        target. Fixed order staging → beta → production; backward and same-environment
+        promotes are refused.
+      parameters:
+      - description: Target environment
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server_internal_api.promoteReq'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.Release'
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Promote a published release to a later environment
       tags:
       - releases
   /api/v1/orgs/{slug}/invitations:

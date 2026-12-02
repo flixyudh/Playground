@@ -69,6 +69,18 @@ export interface App extends Timestamped {
   kind: AppKind;
   bundle_id: string;
   min_host_version: string;
+  /** Warn-only publish budget in bytes; null = no budget. */
+  size_budget_bytes: number | null;
+}
+
+// Warn-only publish outcome stored on the release row when its total
+// artifact size strictly exceeded the app's size budget (mirrors
+// domain.BudgetWarning).
+export interface BudgetWarning {
+  code: 'size_budget_exceeded';
+  budget_bytes: number;
+  actual_bytes: number;
+  previous_bytes: number | null;
 }
 
 export interface Release extends Timestamped {
@@ -81,6 +93,9 @@ export interface Release extends Timestamped {
   mf_manifest_key: string;
   published_at: string | null;
   rolled_back_at: string | null;
+  promoted_from_release_id: string | null;
+  /** Set when publish completed but the release exceeded the app's size budget. */
+  budget_warning: BudgetWarning | null;
   created_by: string | null;
 }
 
@@ -96,6 +111,26 @@ export interface Channel extends Timestamped {
   app_id: string;
   name: string;
   target_release_id: string | null;
+  /** Staged-rollout share of devices resolving the target (0-100, default 100). */
+  rollout_percentage: number;
+}
+
+// GET /orgs/:slug/apps/:app/channels/:channel/history → 200
+// (server/internal/api/channel_history.go channelEventView, newest first)
+export type ChannelEventType = 'targeted' | 'promoted' | 'published' | 'rolled_back';
+
+export interface ChannelTargetEvent {
+  id: string;
+  event_type: ChannelEventType;
+  release_id: string;
+  release_version: string;
+  actor_id: string | null;
+  actor_name: string;
+  actor_email: string;
+  // jsonb written by the server's event recorders (from/to release ids and
+  // versions); first publishes on a fresh channel have no `from` fields.
+  payload: Record<string, unknown> | null;
+  created_at: string;
 }
 
 // POST /orgs/:slug/apps/:app/releases → 201
@@ -121,6 +156,41 @@ export interface AggRow {
   bucket: string;
   group: string;
   count: number;
+}
+
+// GET /orgs/:slug/apps/:app/devices → 200 (paginated)
+export interface Device extends Timestamped {
+  platform: string;
+  model: string;
+  os_version: string;
+  first_seen_at: string;
+  last_seen_at: string;
+  // Release version of the device's most recent attributed analytics event.
+  last_release_version: string | null;
+}
+
+export interface DeviceList {
+  devices: Device[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+// GET /me/sessions → 200 (DELETE /me/sessions/:id → 200)
+export interface SessionInfo {
+  id: string;
+  user_agent: string;
+  ip: string;
+  created_at: string;
+  updated_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  // The caller's own session (cookie auth only).
+  current: boolean;
+}
+
+export interface SessionList {
+  sessions: SessionInfo[];
 }
 
 // GET /me → 200

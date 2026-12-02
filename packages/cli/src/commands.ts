@@ -5,19 +5,45 @@
 
 import { Command } from 'commander';
 import { buildUploadPlan, confirm as confirmPrompt, promptCredentials } from './prompts.js';
-import { runLogin, runLogout, runWhoami } from './auth.js';
+import { runLogin, runLogout, runTokenLogin, runWhoami } from './auth.js';
 import { runOrgCreate, runOrgList, runOrgSwitch } from './orgs.js';
-import { runAppList, runAppRegister, requireOrg, runTokenCreate, runTokenRevoke } from './apps.js';
 import {
+  runAppDeviceKey,
+  runAppList,
+  runAppRegister,
+  requireOrg,
+  runTokenCreate,
+  runTokenList,
+  runTokenRevoke,
+} from './apps.js';
+import {
+  runInvitationCreate,
+  runInvitationList,
+  runMemberAdd,
+  runMemberList,
+  runMemberRemove,
+  runMemberSetRole,
+} from './members.js';
+import { runAnalytics } from './analytics.js';
+import {
+  clampIntervalMs,
   runChannelAssign,
   runChannelList,
+  runChannelRollout,
   runPublish,
+  runReleaseDelete,
+  runReleaseDiff,
   runReleaseList,
+  runReleasePromote,
+  runReleaseShow,
   runReleaseUpload,
+  runReleaseWatch,
   runRollback,
 } from './releases.js';
 import { toCliError } from './errors.js';
+import { loadConfig } from './config.js';
 import { createContext, type GlobalOptions } from './context.js';
+import type { Role } from '@flota/sdk';
 
 /** Run the CLI: build the command tree, parse argv, execute, map errors. */
 export async function main(argv: string[]): Promise<number> {
@@ -34,27 +60,53 @@ export async function main(argv: string[]): Promise<number> {
   addGlobal(
     program
       .command('login')
-      .description('sign in with email and password (interactive, or --email + stdin password for scripts)')
+      .description('sign in with email and password (interactive, or --email + stdin password for scripts), or with an API token via --token')
       .option('--email <email>', 'email (non-interactive mode)')
-      .option('--password-stdin', 'read the password from stdin (non-interactive mode)', false),
-  ).action(async (opts: GlobalOptions & { email?: string; passwordStdin: boolean }) => {
-    let password: string | undefined;
-    if (opts.passwordStdin) {
-      const chunks: Buffer[] = [];
-      for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
-      password = Buffer.concat(chunks).toString('utf8').trim();
-    }
-    await runLogin({
-      fetchImpl: fetch,
-      capture: async () => {}, // runLogin persists via saveConfig itself
-      nonInteractive: { email: opts.email, password, serverUrl: opts.server },
-      prompt: async () => {
-        const creds = await promptCredentials();
-        return { ...creds, serverUrl: opts.server ?? creds.serverUrl };
-      },
-    });
-    process.stdout.write('signed in\n');
-  });
+      .option('--password-stdin', 'read the password from stdin (non-interactive mode)', false)
+      // default false makes an absent flag opt out of token mode; a bare
+      // --token yields true, --token <v> yields the value.
+      .option('--token [token]', 'API token for CI/bearer mode (or set FLOTA_TOKEN)', false),
+  ).action(
+    async (opts: GlobalOptions & { email?: string; passwordStdin: boolean; token?: string | boolean }) => {
+      // --token with no value (flag without argument) or FLOTA_TOKEN both
+      // select token mode; the flag value wins when given.
+      const tokenArg = typeof opts.token === 'string' && opts.token !== '' ? opts.token : undefined;
+      const envToken = process.env.FLOTA_TOKEN;
+      const token = tokenArg ?? envToken;
+      if (opts.token !== false || envToken) {
+        if (!token) {
+          throw new Error('--token needs a token value (or set FLOTA_TOKEN)');
+        }
+        // Built directly, not via createContext: token login runs before any
+        // session exists, and createContext refuses session-less configs.
+        const config = await loadConfig();
+        const { FlotaClient } = await import('@flota/sdk');
+        const client = new FlotaClient({
+          baseUrl: opts.server ?? config.serverUrl,
+          auth: { kind: 'bearer', token },
+        });
+        await runTokenLogin({ client, serverUrl: opts.server ?? config.serverUrl, token });
+        process.stdout.write('signed in with API token\n');
+        return;
+      }
+      let password: string | undefined;
+      if (opts.passwordStdin) {
+        const chunks: Buffer[] = [];
+        for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+        password = Buffer.concat(chunks).toString('utf8').trim();
+      }
+      await runLogin({
+        fetchImpl: fetch,
+        capture: async () => {}, // runLogin persists via saveConfig itself
+        nonInteractive: { email: opts.email, password, serverUrl: opts.server },
+        prompt: async () => {
+          const creds = await promptCredentials();
+          return { ...creds, serverUrl: opts.server ?? creds.serverUrl };
+        },
+      });
+      process.stdout.write('signed in\n');
+    },
+  );
 
   program
     .command('logout')
@@ -144,6 +196,18 @@ export async function main(argv: string[]): Promise<number> {
     },
   );
 
+  addGlobal(
+    app
+      .command('device-key <app>')
+      .description('mint (or rotate) the app device key — shown exactly once')
+      .option('--org <slug>', 'org slug (default: current org)'),
+  ).action(async (appSlug: string, opts: GlobalOptions & { org?: string }) => {
+    const { client, config, opts: global } = await createContext(opts);
+    await runAppDeviceKey(client, requireOrg(config.currentOrg, opts.org), appSlug, {
+      json: global.json,
+    });
+  });
+
   // --- tokens ---
   const token = program.command('token').description('manage API tokens');
 
@@ -167,6 +231,174 @@ export async function main(argv: string[]): Promise<number> {
     await runTokenRevoke(client, requireOrg(config.currentOrg, opts.org), id, { json: global.json });
   });
 
+  addGlobal(
+    token
+      .command('list')
+      .description("list the org's API tokens")
+      .option('--org <slug>', 'org slug (default: current org)'),
+  ).action(async (opts: GlobalOptions & { org?: string }) => {
+    const { client, config, opts: global } = await createContext(opts);
+    await runTokenList(client, requireOrg(config.currentOrg, opts.org), {
+      ...global,
+      org: opts.org,
+    });
+  });
+
+  // --- members & invitations ---
+  const member = org.command('members').description('manage org members');
+
+  addGlobal(
+    member
+      .command('list')
+      .description("list the org's members")
+      .option('--org <slug>', 'org slug (default: current org)'),
+  ).action(async (opts: GlobalOptions & { org?: string }) => {
+    const { client, config, opts: global } = await createContext(opts);
+    await runMemberList(client, requireOrg(config.currentOrg, opts.org), {
+      ...global,
+      org: opts.org,
+    });
+  });
+
+  addGlobal(
+    member
+      .command('add <email>')
+      .description('add a member')
+      .option('--org <slug>', 'org slug (default: current org)')
+      .option('--role <role>', 'owner, admin, or member', 'member'),
+  ).action(async (email: string, opts: GlobalOptions & { org?: string; role: string }) => {
+    const { client, config, opts: global } = await createContext(opts);
+    if (opts.role !== 'owner' && opts.role !== 'admin' && opts.role !== 'member') {
+      throw new Error(`--role must be owner, admin, or member, got '${opts.role}'`);
+    }
+    await runMemberAdd(
+      client,
+      requireOrg(config.currentOrg, opts.org),
+      { email, role: opts.role as Role },
+      { json: global.json },
+    );
+  });
+
+  addGlobal(
+    member
+      .command('set-role <userId> <role>')
+      .description("change a member's role (owner, admin, or member)")
+      .option('--org <slug>', 'org slug (default: current org)'),
+  ).action(async (userId: string, role: string, opts: GlobalOptions & { org?: string }) => {
+    const { client, config, opts: global } = await createContext(opts);
+    if (role !== 'owner' && role !== 'admin' && role !== 'member') {
+      throw new Error(`role must be owner, admin, or member, got '${role}'`);
+    }
+    await runMemberSetRole(
+      client,
+      requireOrg(config.currentOrg, opts.org),
+      userId,
+      role as Role,
+      { json: global.json },
+    );
+  });
+
+  addGlobal(
+    member
+      .command('remove <userId>')
+      .description('remove a member')
+      .option('--org <slug>', 'org slug (default: current org)'),
+  ).action(async (userId: string, opts: GlobalOptions & { org?: string }) => {
+    const { client, config, opts: global } = await createContext(opts);
+    await runMemberRemove(client, requireOrg(config.currentOrg, opts.org), userId, {
+      json: global.json,
+    });
+  });
+
+  const invitations = org.command('invitations').description('manage org invitations');
+
+  addGlobal(
+    invitations
+      .command('list')
+      .description("list the org's invitations")
+      .option('--org <slug>', 'org slug (default: current org)'),
+  ).action(async (opts: GlobalOptions & { org?: string }) => {
+    const { client, config, opts: global } = await createContext(opts);
+    await runInvitationList(client, requireOrg(config.currentOrg, opts.org), {
+      ...global,
+      org: opts.org,
+    });
+  });
+
+  addGlobal(
+    invitations
+      .command('create <email>')
+      .description('invite someone to the org')
+      .option('--org <slug>', 'org slug (default: current org)')
+      .option('--role <role>', 'owner, admin, or member', 'member'),
+  ).action(async (email: string, opts: GlobalOptions & { org?: string; role: string }) => {
+    const { client, config, opts: global } = await createContext(opts);
+    if (opts.role !== 'owner' && opts.role !== 'admin' && opts.role !== 'member') {
+      throw new Error(`--role must be owner, admin, or member, got '${opts.role}'`);
+    }
+    await runInvitationCreate(
+      client,
+      requireOrg(config.currentOrg, opts.org),
+      { email, role: opts.role as Role },
+      { json: global.json },
+    );
+  });
+
+  // --- analytics ---
+  addGlobal(
+    program
+      .command('analytics <metric> <app>')
+      .description('query analytics (open, download, install, rollback, resolve_miss)')
+      .option('--org <slug>', 'org slug (default: current org)')
+      .option('--from <time>', 'ISO start time')
+      .option('--to <time>', 'ISO end time')
+      .option('--group-by <bucket>', 'hour or day')
+      .option('--by <dimension>', 'release, platform, or version'),
+  ).action(
+    async (
+      metric: string,
+      appSlug: string,
+      opts: GlobalOptions & {
+        org?: string;
+        from?: string;
+        to?: string;
+        groupBy?: string;
+        by?: string;
+      },
+    ) => {
+      const { client, config, opts: global } = await createContext(opts);
+      const validMetrics = ['open', 'download', 'install', 'rollback', 'resolve_miss'] as const;
+      if (!validMetrics.includes(metric as (typeof validMetrics)[number])) {
+        throw new Error(`metric must be one of ${validMetrics.join(', ')}, got '${metric}'`);
+      }
+      if (opts.groupBy !== undefined && opts.groupBy !== 'hour' && opts.groupBy !== 'day') {
+        throw new Error(`--group-by must be hour or day, got '${opts.groupBy}'`);
+      }
+      if (
+        opts.by !== undefined &&
+        opts.by !== 'release' &&
+        opts.by !== 'platform' &&
+        opts.by !== 'version'
+      ) {
+        throw new Error(`--by must be release, platform, or version, got '${opts.by}'`);
+      }
+      await runAnalytics(
+        client,
+        requireOrg(config.currentOrg, opts.org),
+        appSlug,
+        metric as (typeof validMetrics)[number],
+        {
+          ...global,
+          org: opts.org,
+          from: opts.from,
+          to: opts.to,
+          groupBy: opts.groupBy as 'hour' | 'day' | undefined,
+          by: opts.by as 'release' | 'platform' | 'version' | undefined,
+        },
+      );
+    },
+  );
+
   // --- releases ---
   const releases = program.command('releases').description('manage releases');
 
@@ -174,13 +406,52 @@ export async function main(argv: string[]): Promise<number> {
     releases
       .command('list <app>')
       .description("list an app's releases")
-      .option('--org <slug>', 'org slug (default: current org)'),
-  ).action(async (appSlug: string, opts: GlobalOptions & { org?: string }) => {
+      .option('--org <slug>', 'org slug (default: current org)')
+      .option('--env <name>', 'filter by environment channel (staging, beta, production, or a custom channel)'),
+  ).action(async (appSlug: string, opts: GlobalOptions & { org?: string; env?: string }) => {
     const { client, config, opts: global } = await createContext(opts);
     await runReleaseList(client, requireOrg(config.currentOrg, opts.org), appSlug, {
       ...global,
       org: opts.org,
+      env: opts.env,
     });
+  });
+
+  addGlobal(releases.command('show <id>').description('show a release with its artifacts (sha256, size, kind)')).action(
+    async (id: string, opts: GlobalOptions) => {
+      const { client, opts: global } = await createContext(opts);
+      await runReleaseShow(client, id, { json: global.json });
+    },
+  );
+
+  addGlobal(
+    releases
+      .command('diff <idA> <idB>')
+      .description('compare two releases: added/removed files, size delta, changed sha256'),
+  ).action(async (idA: string, idB: string, opts: GlobalOptions) => {
+    const { client, opts: global } = await createContext(opts);
+    await runReleaseDiff(client, idA, idB, { json: global.json });
+  });
+
+  addGlobal(
+    releases
+      .command('delete <id>')
+      .description('delete a release (asks for confirmation)')
+      .option('--yes', 'skip the confirmation prompt', false),
+  ).action(async (id: string, opts: GlobalOptions & { yes: boolean }) => {
+    const { client, opts: global } = await createContext(opts);
+    const result = await runReleaseDelete(
+      client,
+      id,
+      {
+        confirm: async (rid, version) =>
+          opts.yes || (await confirmPrompt(`Delete release ${version} (${rid})? This cannot be undone.`)),
+      },
+      { json: global.json },
+    );
+    if (!result.deleted && !global.json) {
+      process.stdout.write('delete cancelled — nothing changed\n');
+    }
   });
 
   addGlobal(
@@ -235,6 +506,26 @@ export async function main(argv: string[]): Promise<number> {
 
   addGlobal(
     releases
+      .command('watch <id>')
+      .description('poll a release until its status is terminal (published, superseded, rolled_back, or deleted)')
+      .option('--interval <ms>', 'poll interval in milliseconds (minimum 500)', '2000')
+      .option('--timeout <ms>', 'give up after this many milliseconds', '300000'),
+  ).action(async (id: string, opts: GlobalOptions & { interval: string; timeout: string }) => {
+    const { client, opts: global } = await createContext(opts);
+    const intervalMs = clampIntervalMs(Number(opts.interval));
+    const timeoutMs = Number(opts.timeout);
+    if (!Number.isFinite(intervalMs) || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      throw new Error(`--interval and --timeout must be positive numbers, got ${opts.interval} and ${opts.timeout}`);
+    }
+    await runReleaseWatch(client, id, {
+      json: global.json,
+      intervalMs,
+      timeoutMs,
+    });
+  });
+
+  addGlobal(
+    releases
       .command('rollback <id>')
       .description('roll a channel back to the prior release (asks for confirmation)')
       .option('--yes', 'skip the confirmation prompt', false),
@@ -255,6 +546,22 @@ export async function main(argv: string[]): Promise<number> {
     if (!rolled.rolled && !global.json) {
       process.stdout.write('rollback cancelled — nothing changed\n');
     }
+  });
+
+  addGlobal(
+    releases
+      .command('promote <id> [app]')
+      .description('promote a release to a later environment (staging → beta → production)')
+      .option('--org <slug>', 'org slug (default: current org)')
+      .requiredOption('--to <env>', 'target environment: staging, beta, or production'),
+  ).action(async (id: string, appSlug: string | undefined, opts: GlobalOptions & { org?: string; to: string }) => {
+    const { client, config, opts: global } = await createContext(opts);
+    if (!appSlug) {
+      throw new Error('app slug is required — pass it as the second argument, e.g. flota releases promote <id> <app> --to beta');
+    }
+    await runReleasePromote(client, requireOrg(config.currentOrg, opts.org), appSlug, id, opts.to, {
+      json: global.json,
+    });
   });
 
   // --- channels ---
@@ -301,6 +608,24 @@ export async function main(argv: string[]): Promise<number> {
       );
     },
   );
+
+  addGlobal(
+    channels
+      .command('rollout <app> <channel>')
+      .description("set a channel's staged-rollout percentage (0-100); out-of-cohort devices keep the previous release")
+      .option('--org <slug>', 'org slug (default: current org)')
+      .option('--percent <n>', 'rollout percentage, integer 0-100', '100'),
+  ).action(async (appSlug: string, channel: string, opts: GlobalOptions & { org?: string; percent: string }) => {
+    const { client, config, opts: global } = await createContext(opts);
+    await runChannelRollout(
+      client,
+      requireOrg(config.currentOrg, opts.org),
+      appSlug,
+      channel,
+      Number(opts.percent),
+      { json: global.json },
+    );
+  });
 
   try {
     // argv is already process.argv.slice(2) — tell commander so it does not

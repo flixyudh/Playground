@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -163,6 +164,18 @@ func (d Deps) handleCompleteUpload(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"release": rel, "app": app.Slug, "complete": true})
 }
 
+// sumArtifactBytes totals a release's client-declared artifact sizes. The
+// server does not verify these numbers against the stored objects — the
+// budget is a guardrail over self-reported sizes.
+func sumArtifactBytes(tx *gorm.DB, releaseID uuid.UUID) (int64, error) {
+	var total int64
+	err := tx.Model(&domain.ReleaseArtifact{}).
+		Where("release_id = ?", releaseID).
+		Select("COALESCE(SUM(size_bytes), 0)").
+		Scan(&total).Error
+	return total, err
+}
+
 // handlePublish godoc
 //
 //	@Summary	Publish a draft: artifacts become resolvable on the channel
@@ -189,26 +202,54 @@ func (d Deps) handlePublish(c *gin.Context) {
 		return
 	}
 	now := timeNow()
+	actor := actorOf(c)
 	err := d.DB.Transaction(func(tx *gorm.DB) error {
+		// Warn-only budget guard: the release's total artifact size is
+		// compared against the app's budget; strictly exceeding it marks the
+		// release with a warning but never fails the publish. previous_bytes
+		// is the total of the release this publish supersedes on the channel,
+		// when one is currently targeted.
+		actual, err := sumArtifactBytes(tx, rel.ID)
+		if err != nil {
+			return err
+		}
+		ch := domain.Channel{}
+		chExists := tx.First(&ch, "app_id = ? AND name = ?", rel.AppID, rel.ReleaseChannel).Error == nil
+		var previous *int64
+		if chExists && ch.TargetReleaseID != nil {
+			prevBytes, err := sumArtifactBytes(tx, *ch.TargetReleaseID)
+			if err != nil {
+				return err
+			}
+			previous = &prevBytes
+		}
+
 		rel.Status = domain.ReleasePublished
 		rel.PublishedAt = &now
+		rel.BudgetWarning = domain.SizeBudgetWarning(app.SizeBudgetBytes, actual, previous)
 		if err := tx.Model(&rel).Updates(map[string]any{
-			"status": rel.Status, "published_at": now,
+			"status": rel.Status, "published_at": now, "budget_warning": rel.BudgetWarning,
 		}).Error; err != nil {
 			return err
 		}
 		// Channel pointer moves to the new release; the previous target is
 		// superseded but its objects stay in RustFS untouched.
-		ch := domain.Channel{}
-		if err := tx.First(&ch, "app_id = ? AND name = ?", rel.AppID, rel.ReleaseChannel).Error; err != nil {
+		if !chExists {
 			if err := tx.Create(&domain.Channel{AppID: rel.AppID, Name: rel.ReleaseChannel, TargetReleaseID: &rel.ID}).Error; err != nil {
 				return err
 			}
-			return nil
+			// First publish on a channel that had to be created: record the
+			// pointer set with no prior target.
+			return recordChannelTargetEvent(tx, rel.AppID, ch.ID, rel.ID,
+				domain.ChannelEventPublished, actor,
+				map[string]any{"to_release_id": rel.ID, "to_version": rel.Version})
 		}
+		payload := map[string]any{"to_release_id": rel.ID, "to_version": rel.Version}
 		if ch.TargetReleaseID != nil {
+			payload["from_release_id"] = *ch.TargetReleaseID
 			prev := domain.Release{}
 			if err := tx.First(&prev, "id = ?", *ch.TargetReleaseID).Error; err == nil {
+				payload["from_version"] = prev.Version
 				domain.Supersede(&prev, now)
 				if err := tx.Model(&prev).Updates(map[string]any{"status": prev.Status, "updated_at": now}).Error; err != nil {
 					return err
@@ -216,13 +257,130 @@ func (d Deps) handlePublish(c *gin.Context) {
 			}
 		}
 		ch.TargetReleaseID = &rel.ID
-		return tx.Model(&ch).Update("target_release_id", &rel.ID).Error
+		if err := tx.Model(&ch).Update("target_release_id", &rel.ID).Error; err != nil {
+			return err
+		}
+		return recordChannelTargetEvent(tx, rel.AppID, ch.ID, rel.ID,
+			domain.ChannelEventPublished, actor, payload)
 	})
 	if err != nil {
 		failDB(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, rel)
+}
+
+var errAlreadyInTarget = apiError("already promoted to this environment")
+
+type promoteReq struct {
+	To string `json:"to" binding:"required"`
+}
+
+// handlePromote godoc
+//
+//	@Summary		Promote a published release to a later environment
+//	@Description	Creates a new release row in the target environment channel sharing the source artifact objects (no byte copies in storage), records promoted_from_release_id provenance, moves the target environment pointer, and supersedes its previous target. Fixed order staging → beta → production; backward and same-environment promotes are refused.
+//	@Tags			releases
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		promoteReq	true	"Target environment"
+//	@Success		201		{object}	domain.Release
+//	@Failure		409		{object}	map[string]string
+//	@Router			/api/v1/orgs/{slug}/apps/{app}/releases/{id}/promote [post]
+func (d Deps) handlePromote(c *gin.Context) {
+	ctx := orgOf(c)
+	app, ok := d.appOf(c, ctx.Org)
+	if !ok {
+		return
+	}
+	relID, _ := uuid.Parse(c.Param("id"))
+	rel := domain.Release{}
+	// Scoped to the path's app: a release id from another app is 404.
+	if err := d.DB.First(&rel, "id = ? AND app_id = ?", relID, app.ID).Error; err != nil {
+		fail(c, http.StatusNotFound, "release not found")
+		return
+	}
+	var req promoteReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	target := domain.Channel{}
+	if err := d.DB.First(&target, "app_id = ? AND name = ?", app.ID, req.To).Error; err != nil {
+		fail(c, http.StatusNotFound, "environment channel "+req.To+" does not exist")
+		return
+	}
+	if err := domain.CanPromote(&rel, req.To, true); err != nil {
+		fail(c, http.StatusConflict, err.Error())
+		return
+	}
+
+	now := timeNow()
+	actor := actorOf(c)
+	// The promoted release is a new row in the target environment sharing the
+	// source's artifact objects — the S3 keys are reused, no bytes move.
+	promoted := rel
+	promoted.Base = domain.Base{}
+	promoted.ReleaseChannel = req.To
+	promoted.Status = domain.ReleasePublished
+	promoted.PublishedAt = &now
+	promoted.RolledBackAt = nil
+	promoted.PromotedFromReleaseID = &rel.ID
+
+	err := d.DB.Transaction(func(tx *gorm.DB) error {
+		// Backstop for a re-promote of the same version into the same
+		// environment: the widened unique constraint would reject it; make
+		// the conflict explicit instead.
+		dup := domain.Release{}
+		if err := tx.Where("app_id = ? AND version = ? AND platform = ? AND runtime = ? AND release_channel = ?",
+			promoted.AppID, promoted.Version, promoted.Platform, promoted.Runtime, req.To).First(&dup).Error; err == nil {
+			return fmt.Errorf("%w: release %s already exists in %s", errAlreadyInTarget, promoted.Version, req.To)
+		}
+		if err := tx.Create(&promoted).Error; err != nil {
+			return err
+		}
+		arts := []domain.ReleaseArtifact{}
+		if err := tx.Where("release_id = ?", rel.ID).Find(&arts).Error; err != nil {
+			return err
+		}
+		for _, a := range arts {
+			art := a
+			art.Base = domain.Base{}
+			art.ReleaseID = promoted.ID
+			if err := tx.Create(&art).Error; err != nil {
+				return err
+			}
+		}
+		// Publish machinery: the target environment's previous pointer target
+		// is superseded; the pointer moves to the promoted release.
+		if target.TargetReleaseID != nil {
+			prev := domain.Release{}
+			if err := tx.First(&prev, "id = ?", *target.TargetReleaseID).Error; err == nil {
+				domain.Supersede(&prev, now)
+				if err := tx.Model(&prev).Updates(map[string]any{"status": prev.Status, "updated_at": now}).Error; err != nil {
+					return err
+				}
+			}
+		}
+		target.TargetReleaseID = &promoted.ID
+		if err := tx.Model(&target).Update("target_release_id", &promoted.ID).Error; err != nil {
+			return err
+		}
+		return recordChannelTargetEvent(tx, app.ID, target.ID, promoted.ID,
+			domain.ChannelEventPromoted, actor, map[string]any{
+				"from_release_id": rel.ID, "from_version": rel.Version,
+				"to_release_id": promoted.ID, "to_version": promoted.Version,
+			})
+	})
+	if err != nil {
+		if errorsIs(err, errAlreadyInTarget) {
+			fail(c, http.StatusConflict, err.Error())
+			return
+		}
+		failDB(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, promoted)
 }
 
 // handleRollback godoc
@@ -254,6 +412,7 @@ func (d Deps) handleRollback(c *gin.Context) {
 		return
 	}
 	now := timeNow()
+	actor := actorOf(c)
 	err := d.DB.Transaction(func(tx *gorm.DB) error {
 		candidates := []domain.Release{}
 		// Superseded releases were published before this one and stay valid
@@ -270,6 +429,15 @@ func (d Deps) handleRollback(c *gin.Context) {
 		for _, ch := range channels {
 			if err := tx.Model(&domain.Channel{}).Where("id = ?", ch.ID).
 				Update("target_release_id", prior.ID).Error; err != nil {
+				return err
+			}
+			// The channel now serves the rollback target; the event's
+			// release_id is the new target, payload names what was undone.
+			if err := recordChannelTargetEvent(tx, rel.AppID, ch.ID, prior.ID,
+				domain.ChannelEventRolledBack, actor, map[string]any{
+					"from_release_id": rel.ID, "from_version": rel.Version,
+					"to_release_id": prior.ID, "to_version": prior.Version,
+				}); err != nil {
 				return err
 			}
 		}
