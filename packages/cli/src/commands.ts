@@ -26,6 +26,7 @@ import {
 } from './members.js';
 import { runAnalytics } from './analytics.js';
 import {
+  clampIntervalMs,
   runChannelAssign,
   runChannelList,
   runChannelRollout,
@@ -36,6 +37,7 @@ import {
   runReleasePromote,
   runReleaseShow,
   runReleaseUpload,
+  runReleaseWatch,
   runRollback,
 } from './releases.js';
 import { toCliError } from './errors.js';
@@ -501,6 +503,26 @@ export async function main(argv: string[]): Promise<number> {
       await runPublish(client, id, { json: global.json });
     },
   );
+
+  addGlobal(
+    releases
+      .command('watch <id>')
+      .description('poll a release until its status is terminal (published, superseded, rolled_back, or deleted)')
+      .option('--interval <ms>', 'poll interval in milliseconds (minimum 500)', '2000')
+      .option('--timeout <ms>', 'give up after this many milliseconds', '300000'),
+  ).action(async (id: string, opts: GlobalOptions & { interval: string; timeout: string }) => {
+    const { client, opts: global } = await createContext(opts);
+    const intervalMs = clampIntervalMs(Number(opts.interval));
+    const timeoutMs = Number(opts.timeout);
+    if (!Number.isFinite(intervalMs) || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      throw new Error(`--interval and --timeout must be positive numbers, got ${opts.interval} and ${opts.timeout}`);
+    }
+    await runReleaseWatch(client, id, {
+      json: global.json,
+      intervalMs,
+      timeoutMs,
+    });
+  });
 
   addGlobal(
     releases
