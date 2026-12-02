@@ -36,29 +36,21 @@ const (
 	PermMintAPIToken   = "tokens.mint"      // create/revoke org API tokens
 )
 
-// CanPerform applies the spec role matrix:
-//   - member: read, upload drafts
-//   - admin:  + manage apps/channels, publish/rollback releases, mint API tokens
-//   - owner:  + manage members and the org
+// CanPerform grants every permission to every org role: any authenticated org
+// member can do anything in the dashboard (spec OD-2, open permissions).
+// Membership is the boundary — non-members never reach this check. Tiering can
+// return by reverting this single function and its tests.
 func CanPerform(role Role, perm string) error {
 	if !ValidRole(role) {
 		return fmt.Errorf("unknown role %q", role)
 	}
-	var need Role
 	switch perm {
-	case PermReadOrg, PermUploadDraft:
-		need = RoleMember
-	case PermManageApps, PermPublishRelease, PermMintAPIToken:
-		need = RoleAdmin
-	case PermManageMembers, PermManageOrg:
-		need = RoleOwner
+	case PermReadOrg, PermUploadDraft, PermManageApps, PermPublishRelease,
+		PermManageMembers, PermManageOrg, PermMintAPIToken:
+		return nil
 	default:
 		return fmt.Errorf("unknown permission %q", perm)
 	}
-	if !RoleAtLeast(role, need) {
-		return fmt.Errorf("role %s lacks permission %s (requires %s)", role, perm, need)
-	}
-	return nil
 }
 
 // CanSetRole checks that actor may assign want to target, and that target's

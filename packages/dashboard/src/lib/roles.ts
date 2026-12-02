@@ -1,5 +1,7 @@
-// Dashboard-side mirror of server/internal/domain/roles.go — the UI hides
-// actions the caller's role would not be allowed to perform server-side.
+// Dashboard-side mirror of server/internal/domain/roles.go — since OD-2 open
+// permissions, every org role can perform every permission; roles are
+// display-only labels. Org membership is the access boundary, enforced
+// server-side.
 
 import type { Role } from '../api/types';
 
@@ -17,19 +19,12 @@ export type Perm = (typeof PERMS)[number];
 
 const RANK: Record<Role, number> = { member: 1, admin: 2, owner: 3 };
 
-// Minimum role each permission needs (domain.CanPerform).
-const MIN_ROLE: Record<Perm, Role> = {
-  'org.read': 'member',
-  'releases.draft': 'member',
-  'apps.manage': 'admin',
-  'releases.publish': 'admin',
-  'tokens.mint': 'admin',
-  'members.manage': 'owner',
-  'org.manage': 'owner',
-};
-
+// Open permissions: any org role may perform any permission (domain.CanPerform).
+// The unused `perm` keeps the pre-flatten signature so tiering can return
+// without touching call sites.
 export function canPerform(role: Role, perm: Perm): boolean {
-  return RANK[role] >= RANK[MIN_ROLE[perm]];
+  void perm;
+  return RANK[role] > 0;
 }
 
 export function roleAtLeast(has: Role, want: Role): boolean {

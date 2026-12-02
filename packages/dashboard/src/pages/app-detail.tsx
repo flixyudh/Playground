@@ -6,8 +6,6 @@ import { releaseService, uploadArtifact } from '../api/services/releases';
 import { AnalyticsPanel } from './analytics';
 import { DevicesPanel } from './devices';
 import { AppSettingsPanel } from './app-settings';
-import { useAuthStore } from '../stores/auth';
-import { canPerform } from '../lib/roles';
 import { ENVIRONMENTS, promotedFromVersion } from '../lib/environments';
 import { buildLineage } from '../lib/lineage';
 import { formatBytes, formatDateTime } from '../lib/format';
@@ -94,13 +92,10 @@ export function AppDetailPage({ tab }: { tab: AppTab }) {
   );
 }
 
-// Releases: environment-filtered table with lifecycle actions gated by the
-// role matrix. Promote reuses the publish machinery server-side — the same
-// artifact bytes land in a later environment's channel.
+// Releases: environment-filtered table with lifecycle actions. Promote reuses
+// the publish machinery server-side — the same artifact bytes land in a later
+// environment's channel.
 export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appSlug: string; env?: Environment | 'all' }) {
-  const role = useAuthStore((s) => s.memberships.find((m) => m.org.slug === org)?.role);
-  const canDraft = role != null && canPerform(role, 'releases.draft');
-  const canPublish = role != null && canPerform(role, 'releases.publish');
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -153,14 +148,14 @@ export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appS
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-medium text-slate-900">Releases{env === 'all' ? '' : ` · ${env}`}</h2>
-        {canDraft ? <Button onClick={() => setUploading(true)}>Upload release</Button> : null}
+        <Button onClick={() => setUploading(true)}>Upload release</Button>
       </div>
       {error ? <Alert>{error}</Alert> : null}
       {visible.length === 0 ? (
         <EmptyState
           title={env === 'all' ? 'No releases yet' : `No releases on ${env}`}
-          hint={canDraft ? 'Upload a draft: pick the mf-manifest.json plus container/chunk files, then publish it to a channel.' : 'No releases — drafts appear here once uploaded.'}
-          action={canDraft ? <Button onClick={() => setUploading(true)}>Upload release</Button> : undefined}
+          hint="Upload a draft: pick the mf-manifest.json plus container/chunk files, then publish it to a channel."
+          action={<Button onClick={() => setUploading(true)}>Upload release</Button>}
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
@@ -181,14 +176,12 @@ export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appS
                 const onChannel = channelTarget(r);
                 const provenance = promotedFromVersion(all, r);
                 const targets = promoteTargets(r);
-                const promoteBlocked = !canPublish || targets.length === 0;
-                const promoteTitle = !canPublish
-                  ? 'Requires the publish role'
-                  : targets.length === 0
-                    ? r.status === 'draft' || r.status === 'rolled_back'
-                      ? 'Only published releases can be promoted'
-                      : 'No later environment to promote to'
-                    : '';
+                const promoteBlocked = targets.length === 0;
+                const promoteTitle = targets.length === 0
+                  ? r.status === 'draft' || r.status === 'rolled_back'
+                    ? 'Only published releases can be promoted'
+                    : 'No later environment to promote to'
+                  : '';
                 return (
                   <tr key={r.id} data-testid="release-row" className="border-t border-slate-100">
                     <td className="px-4 py-2 font-mono text-xs">{r.version}</td>
@@ -206,13 +199,13 @@ export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appS
                         {onEnvironmentChannel(r) ? (
                           <Button onClick={() => setConfirmPromote(r)} disabled={promoteBlocked} title={promoteTitle || undefined}>Promote</Button>
                         ) : null}
-                        {r.status === 'draft' && canPublish ? (
+                        {r.status === 'draft' ? (
                           <Button onClick={() => setConfirmPublish(r)}>Publish</Button>
                         ) : null}
-                        {(r.status === 'published' || r.status === 'superseded') && canPublish && onChannel ? (
+                        {(r.status === 'published' || r.status === 'superseded') && onChannel ? (
                           <Button variant="secondary" onClick={() => setConfirmRollback(r)}>Roll back</Button>
                         ) : null}
-                        {r.status === 'draft' && canPublish ? (
+                        {r.status === 'draft' ? (
                           <Button variant="danger" onClick={() => remove.mutate(r.id)}>Delete</Button>
                         ) : null}
                       </div>
@@ -224,7 +217,7 @@ export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appS
           </table>
         </div>
       )}
-      {uploading && canDraft ? <UploadWizard org={org} appSlug={appSlug} onClose={() => setUploading(false)} /> : null}
+      {uploading ? <UploadWizard org={org} appSlug={appSlug} onClose={() => setUploading(false)} /> : null}
       {confirmPromote ? (
         <PromoteModal
           release={confirmPromote}

@@ -4,8 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { appService } from '../api/services/apps';
 import { channelService } from '../api/services/channels';
 import { releaseService } from '../api/services/releases';
-import { useAuthStore } from '../stores/auth';
-import { canPerform } from '../lib/roles';
 import { isEnvironment, ENVIRONMENTS } from '../lib/environments';
 import { formatBytes, formatDateTime } from '../lib/format';
 import { bytesToMb, mbToBytes } from '../lib/release-metrics';
@@ -270,8 +268,6 @@ function ChannelHistoryDrawer({ org, appSlug, channel, onClose }: { org: string;
 
 // App settings: device key mint/rotate (shown once), size budget, channels, danger zone.
 export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: string }) {
-  const role = useAuthStore((s) => s.memberships.find((m) => m.org.slug === org)?.role);
-  const canManage = role != null && canPerform(role, 'apps.manage');
   const queryClient = useQueryClient();
   const [deviceKey, setDeviceKey] = useState<string | null>(null);
   const [channelName, setChannelName] = useState('');
@@ -284,9 +280,9 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
   const envParam = searchParams.get('env');
   const envFilter: Environment | 'all' = envParam != null && isEnvironment(envParam) ? envParam : 'all';
 
-  const channels = useQuery({ queryKey: ['channels', org, appSlug], queryFn: () => appService.listChannels(org, appSlug), enabled: canManage });
-  const releases = useQuery({ queryKey: ['releases', org, appSlug], queryFn: () => releaseService.list(org, appSlug), enabled: canManage });
-  const app = useQuery({ queryKey: ['app', org, appSlug], queryFn: () => appService.get(org, appSlug), enabled: canManage });
+  const channels = useQuery({ queryKey: ['channels', org, appSlug], queryFn: () => appService.listChannels(org, appSlug) });
+  const releases = useQuery({ queryKey: ['releases', org, appSlug], queryFn: () => releaseService.list(org, appSlug) });
+  const app = useQuery({ queryKey: ['app', org, appSlug], queryFn: () => appService.get(org, appSlug) });
 
   const mintKey = useMutation({
     mutationFn: () => appService.mintDeviceKey(org, appSlug),
@@ -305,10 +301,6 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
     mutationFn: () => appService.delete(org, appSlug),
     onError: (err) => setError(toApiError(err).message),
   });
-
-  if (!canManage) {
-    return <EmptyState title="Settings are admin-only" hint="Device keys, channels, and deletion need the admin role." />;
-  }
 
   return (
     <div className="space-y-6">

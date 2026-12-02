@@ -5,7 +5,6 @@ import { orgService } from '../api/services/orgs';
 import { appService } from '../api/services/apps';
 import { authService } from '../api/services/auth';
 import { useAuthStore } from '../stores/auth';
-import { canPerform } from '../lib/roles';
 import { formatRelative } from '../lib/format';
 import { Alert, Button, Card, EmptyState, Field, Input, Modal, Spinner } from '../components/ui';
 import { toApiError } from '../api/client';
@@ -126,7 +125,6 @@ export function OrgOverview() {
   const orgResult = useQuery({ queryKey: ['org', org], queryFn: () => orgService.get(org) });
   const appsResult = useQuery({ queryKey: ['apps', org], queryFn: () => appService.list(org) });
   const invitationsResult = useQuery({ queryKey: ['invitations', org], queryFn: () => orgService.listInvitations(org) });
-  const role = useAuthStore((s) => s.memberships.find((m) => m.org.slug === org)?.role);
 
   if (orgResult.isPending || appsResult.isPending) return <Spinner />;
   if (orgResult.isError) return <Alert>{toApiError(orgResult.error).message}</Alert>;
@@ -136,9 +134,7 @@ export function OrgOverview() {
     <div className="space-y-6">
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-slate-900">{orgResult.data.org.name}</h1>
-        {role && canPerform(role, 'apps.manage') ? (
-          <Link to={`/${org}/members`} className="text-sm text-indigo-600 hover:underline">Manage members</Link>
-        ) : null}
+        <Link to={`/${org}/members`} className="text-sm text-indigo-600 hover:underline">Manage members</Link>
       </header>
       <div className="grid gap-3 sm:grid-cols-3">
         <Card><p className="text-2xl font-semibold">{orgResult.data.member_count}</p><p className="text-sm text-slate-500">Members</p></Card>
@@ -146,7 +142,7 @@ export function OrgOverview() {
         <Card><p className="text-2xl font-semibold">{(invitationsResult.data ?? []).length}</p><p className="text-sm text-slate-500">Pending invitations</p></Card>
       </div>
       {apps.length === 0 ? (
-        <EmptyState title="No apps yet" hint="Ask an admin to register a host or mini app — releases and analytics live under apps." />
+        <EmptyState title="No apps yet" hint="Register a host or mini app — releases and analytics live under apps." />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           {apps.map((app) => (
@@ -172,11 +168,9 @@ export function useParamsSlug(): string {
   return params['org'] ?? '';
 }
 
-// Members page: inline role editing, invitations list, role-gated actions.
+// Members page: inline role editing, invitations list.
 export function MembersPage() {
   const org = useParamsSlug();
-  const role = useAuthStore((s) => s.memberships.find((m) => m.org.slug === org)?.role);
-  const canManage = role != null && canPerform(role, 'members.manage');
   const [error, setError] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
 
@@ -184,7 +178,6 @@ export function MembersPage() {
   const invitations = useQuery({
     queryKey: ['invitations', org],
     queryFn: () => orgService.listInvitations(org),
-    enabled: canManage,
   });
 
   const remove = useMutation({
@@ -205,7 +198,7 @@ export function MembersPage() {
     <div className="space-y-6">
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-slate-900">Members</h1>
-        {canManage ? <Button onClick={() => setInviteOpen(true)}>Invite by email</Button> : null}
+        <Button onClick={() => setInviteOpen(true)}>Invite by email</Button>
       </header>
       {error ? <Alert>{error}</Alert> : null}
       <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
@@ -219,23 +212,19 @@ export function MembersPage() {
                 <td className="px-4 py-2">{m.email}</td>
                 <td className="px-4 py-2">{m.name}</td>
                 <td className="px-4 py-2">
-                  {canManage ? (
-                    <select
-                      aria-label={`Role for ${m.email}`}
-                      value={m.role}
-                      onChange={(e) => setRole.mutate({ userID: m.user_id, next: e.target.value as 'owner' | 'admin' | 'member' })}
-                      className="rounded border border-slate-300 px-2 py-1 text-sm"
-                    >
-                      <option value="owner">owner</option>
-                      <option value="admin">admin</option>
-                      <option value="member">member</option>
-                    </select>
-                  ) : (
-                    m.role
-                  )}
+                  <select
+                    aria-label={`Role for ${m.email}`}
+                    value={m.role}
+                    onChange={(e) => setRole.mutate({ userID: m.user_id, next: e.target.value as 'owner' | 'admin' | 'member' })}
+                    className="rounded border border-slate-300 px-2 py-1 text-sm"
+                  >
+                    <option value="owner">owner</option>
+                    <option value="admin">admin</option>
+                    <option value="member">member</option>
+                  </select>
                 </td>
                 <td className="px-4 py-2 text-right">
-                  {canManage && m.role !== 'owner' ? (
+                  {m.role !== 'owner' ? (
                     <Button variant="danger" onClick={() => remove.mutate(m.user_id)}>Remove</Button>
                   ) : null}
                 </td>
@@ -244,8 +233,8 @@ export function MembersPage() {
           </tbody>
         </table>
       </div>
-      {canManage && invitations.isSuccess ? <InvitationList invitations={invitations.data} /> : null}
-      {inviteOpen && canManage ? <InviteModal org={org} onClose={() => setInviteOpen(false)} /> : null}
+      {invitations.isSuccess ? <InvitationList invitations={invitations.data} /> : null}
+      {inviteOpen ? <InviteModal org={org} onClose={() => setInviteOpen(false)} /> : null}
     </div>
   );
 }
@@ -319,13 +308,11 @@ function InviteModal({ org, onClose }: { org: string; onClose: () => void }) {
 // API tokens: create-once display with revoke.
 export function TokensPage() {
   const org = useParamsSlug();
-  const role = useAuthStore((s) => s.memberships.find((m) => m.org.slug === org)?.role);
-  const canMint = role != null && canPerform(role, 'tokens.mint');
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [plaintext, setPlaintext] = useState<string | null>(null);
 
-  const tokens = useQuery({ queryKey: ['tokens', org], queryFn: () => orgService.listTokens(org), enabled: canMint });
+  const tokens = useQuery({ queryKey: ['tokens', org], queryFn: () => orgService.listTokens(org) });
 
   const create = useMutation({
     mutationFn: () => orgService.createToken(org, name),
@@ -341,10 +328,6 @@ export function TokensPage() {
     onSuccess: () => tokens.refetch(),
     onError: (err) => setError(toApiError(err).message),
   });
-
-  if (!canMint) {
-    return <EmptyState title="Token management is owner/admin only" hint="Ask an owner or admin if you need an API token for automation." />;
-  }
 
   return (
     <div className="space-y-6">

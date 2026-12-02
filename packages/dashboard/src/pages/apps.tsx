@@ -3,15 +3,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { appService, type CreateAppInput } from '../api/services/apps';
 import { useParamsSlug } from './org';
-import { useAuthStore } from '../stores/auth';
-import { canPerform } from '../lib/roles';
 import { Alert, Button, Card, EmptyState, Field, Input, Modal, Select, Spinner } from '../components/ui';
 import { toApiError } from '../api/client';
 
 export function AppsListPage() {
   const org = useParamsSlug();
-  const role = useAuthStore((s) => s.memberships.find((m) => m.org.slug === org)?.role);
-  const canCreate = role != null && canPerform(role, 'apps.manage');
   const [creating, setCreating] = useState(false);
 
   const apps = useQuery({ queryKey: ['apps', org], queryFn: () => appService.list(org) });
@@ -20,7 +16,7 @@ export function AppsListPage() {
     <div className="space-y-6">
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-slate-900">Apps</h1>
-        {canCreate ? <Button onClick={() => setCreating(true)}>Register app</Button> : null}
+        <Button onClick={() => setCreating(true)}>Register app</Button>
       </header>
       {apps.isPending ? (
         <Spinner />
@@ -29,8 +25,8 @@ export function AppsListPage() {
       ) : (apps.data ?? []).length === 0 ? (
         <EmptyState
           title="No apps registered"
-          hint={canCreate ? 'Register a host (consumer) or mini (federated remote) app to start uploading releases.' : 'No apps yet — ask an admin to register one.'}
-          action={canCreate ? <Button onClick={() => setCreating(true)}>Register app</Button> : undefined}
+          hint="Register a host (consumer) or mini (federated remote) app to start uploading releases."
+          action={<Button onClick={() => setCreating(true)}>Register app</Button>}
         />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
