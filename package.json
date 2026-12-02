@@ -3,9 +3,16 @@
   "private": true,
   "packageManager": "pnpm@9.15.9",
   "scripts": {
-    "check": "pnpm -r check",
+    "check": "pnpm -r check && pnpm go:check",
     "build": "pnpm -r build",
     "dashboard": "pnpm --filter @flota/dashboard dev",
-    "dashboard:check": "pnpm --filter @flota/dashboard check"
+    "dashboard:check": "pnpm --filter @flota/dashboard check",
+    "go:build": "go build ./...",
+    "go:vet": "go vet ./...",
+    "go:test": "go test ./...",
+    "go:swag": "swag fmt --dir server/internal/api && swag init --parseDependency --dir . --generalInfo server/cmd/flota/main.go --output server/docs --outputTypes \"go,json,yaml\"",
+    "go:check": "pnpm go:build && pnpm go:vet && pnpm go:test && pnpm go:swag",
+    "go:run": "go run ./server/cmd/flota",
+    "seed": "node scripts/seed.mjs"
   }
 }
