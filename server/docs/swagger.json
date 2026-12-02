@@ -794,7 +794,7 @@
         },
         "/api/v1/orgs/{slug}/apps/{app}/channels/{channel}": {
             "patch": {
-                "description": "Sets the share of devices that resolve the channel target (0-100). Below 100, out-of-cohort devices fall back to the channel's previous servable release instead of erroring. Raising the percentage only adds devices; v1 has no force flags or auto-halt.",
+                "description": "Sets the share of devices that resolve the channel target (0-100) and/or re-points the channel's target release. Either or both fields may be sent. Below 100, out-of-cohort devices fall back to the channel's previous servable release instead of erroring. Raising the percentage only adds devices; v1 has no force flags or auto-halt. Every pointer move is recorded in the channel's history.",
                 "consumes": [
                     "application/json"
                 ],
@@ -804,10 +804,10 @@
                 "tags": [
                     "channels"
                 ],
-                "summary": "Update a channel's staged-rollout percentage",
+                "summary": "Update a channel's rollout percentage or move its target",
                 "parameters": [
                     {
-                        "description": "Rollout percentage",
+                        "description": "Rollout percentage and/or target release id",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -825,6 +825,47 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/orgs/{slug}/apps/{app}/channels/{channel}/history": {
+            "get": {
+                "description": "Every recorded pointer event for the channel (targeted, promoted, published, rolled_back), newest first, with the served release version and actor identity joined in. Channels that predate recording return an empty list, not an error.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "channels"
+                ],
+                "summary": "Get a channel's target history",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/server_internal_api.channelEventView"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1548,6 +1589,33 @@
                 }
             }
         },
+        "flota_server_internal_domain.ChannelTargetEventType": {
+            "type": "string",
+            "enum": [
+                "targeted",
+                "promoted",
+                "published",
+                "rolled_back"
+            ],
+            "x-enum-comments": {
+                "ChannelEventPromoted": "handlePromote moved the pointer",
+                "ChannelEventPublished": "handlePublish moved the pointer",
+                "ChannelEventRolledBack": "handleRollback moved the pointer",
+                "ChannelEventTargeted": "manual retarget (PATCH channel)"
+            },
+            "x-enum-descriptions": [
+                "manual retarget (PATCH channel)",
+                "handlePromote moved the pointer",
+                "handlePublish moved the pointer",
+                "handleRollback moved the pointer"
+            ],
+            "x-enum-varnames": [
+                "ChannelEventTargeted",
+                "ChannelEventPromoted",
+                "ChannelEventPublished",
+                "ChannelEventRolledBack"
+            ]
+        },
         "flota_server_internal_domain.Invitation": {
             "type": "object",
             "properties": {
@@ -1869,6 +1937,41 @@
                 "new_password": {
                     "type": "string",
                     "minLength": 8
+                }
+            }
+        },
+        "server_internal_api.channelEventView": {
+            "type": "object",
+            "properties": {
+                "actor_email": {
+                    "type": "string"
+                },
+                "actor_id": {
+                    "type": "string"
+                },
+                "actor_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "event_type": {
+                    "$ref": "#/definitions/flota_server_internal_domain.ChannelTargetEventType"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "payload": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "release_id": {
+                    "type": "string"
+                },
+                "release_version": {
+                    "type": "string"
                 }
             }
         },
@@ -2262,12 +2365,12 @@
         },
         "server_internal_api.updateChannelReq": {
             "type": "object",
-            "required": [
-                "rollout_percentage"
-            ],
             "properties": {
                 "rollout_percentage": {
                     "type": "integer"
+                },
+                "target_release_id": {
+                    "type": "string"
                 }
             }
         },

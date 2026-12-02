@@ -178,6 +178,31 @@ type Channel struct {
 	RolloutPercentage int        `gorm:"not null;default:100" json:"rollout_percentage"`
 }
 
+// Channel target event types — one per handler path that moves or sets a
+// channel pointer.
+type ChannelTargetEventType string
+
+const (
+	ChannelEventTargeted   ChannelTargetEventType = "targeted"   // manual retarget (PATCH channel)
+	ChannelEventPromoted   ChannelTargetEventType = "promoted"   // handlePromote moved the pointer
+	ChannelEventPublished  ChannelTargetEventType = "published"  // handlePublish moved the pointer
+	ChannelEventRolledBack ChannelTargetEventType = "rolled_back" // handleRollback moved the pointer
+)
+
+// ChannelTargetEvent is one immutable entry in a channel's history: the
+// release the pointer now serves, who moved it, and why. Rows are never
+// updated — the database trigger in migration 000004 enforces append-only.
+type ChannelTargetEvent struct {
+	ID        uuid.UUID              `gorm:"type:uuid;primaryKey" json:"id"`
+	AppID     uuid.UUID              `gorm:"type:uuid" json:"app_id"`
+	ChannelID uuid.UUID              `gorm:"type:uuid" json:"channel_id"`
+	ReleaseID uuid.UUID              `gorm:"type:uuid" json:"release_id"`
+	EventType ChannelTargetEventType `json:"event_type"`
+	ActorID   *uuid.UUID             `gorm:"type:uuid" json:"actor_id"`
+	Payload   datatypes.JSON         `gorm:"type:jsonb" json:"payload"`
+	CreatedAt time.Time              `json:"created_at"`
+}
+
 // Environments are reserved channel namespaces, auto-provisioned per app at
 // creation and backfilled by migration 000002. Custom channels may exist
 // alongside them; these three names cannot be created manually.
@@ -263,8 +288,9 @@ func (t *APIToken) BeforeCreate(tx *gorm.DB) error          { return ensureID(&t
 func (a *App) BeforeCreate(tx *gorm.DB) error               { return ensureID(&a.ID) }
 func (r *Release) BeforeCreate(tx *gorm.DB) error           { return ensureID(&r.ID) }
 func (ra *ReleaseArtifact) BeforeCreate(tx *gorm.DB) error  { return ensureID(&ra.ID) }
-func (c *Channel) BeforeCreate(tx *gorm.DB) error           { return ensureID(&c.ID) }
-func (d *Device) BeforeCreate(tx *gorm.DB) error            { return ensureID(&d.ID) }
+func (c *Channel) BeforeCreate(tx *gorm.DB) error                   { return ensureID(&c.ID) }
+func (e *ChannelTargetEvent) BeforeCreate(tx *gorm.DB) error        { return ensureID(&e.ID) }
+func (d *Device) BeforeCreate(tx *gorm.DB) error                    { return ensureID(&d.ID) }
 
 // ensureID mints a UUIDv7 primary key when the application has not set one.
 func ensureID(id *uuid.UUID) error {

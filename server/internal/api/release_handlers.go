@@ -190,6 +190,7 @@ func (d Deps) handlePublish(c *gin.Context) {
 		return
 	}
 	now := timeNow()
+	actor := actorOf(c)
 	err := d.DB.Transaction(func(tx *gorm.DB) error {
 		rel.Status = domain.ReleasePublished
 		rel.PublishedAt = &now
@@ -205,11 +206,18 @@ func (d Deps) handlePublish(c *gin.Context) {
 			if err := tx.Create(&domain.Channel{AppID: rel.AppID, Name: rel.ReleaseChannel, TargetReleaseID: &rel.ID}).Error; err != nil {
 				return err
 			}
-			return nil
+			// First publish on a channel that had to be created: record the
+			// pointer set with no prior target.
+			return recordChannelTargetEvent(tx, rel.AppID, ch.ID, rel.ID,
+				domain.ChannelEventPublished, actor,
+				map[string]any{"to_release_id": rel.ID, "to_version": rel.Version})
 		}
+		payload := map[string]any{"to_release_id": rel.ID, "to_version": rel.Version}
 		if ch.TargetReleaseID != nil {
+			payload["from_release_id"] = *ch.TargetReleaseID
 			prev := domain.Release{}
 			if err := tx.First(&prev, "id = ?", *ch.TargetReleaseID).Error; err == nil {
+				payload["from_version"] = prev.Version
 				domain.Supersede(&prev, now)
 				if err := tx.Model(&prev).Updates(map[string]any{"status": prev.Status, "updated_at": now}).Error; err != nil {
 					return err
@@ -217,7 +225,11 @@ func (d Deps) handlePublish(c *gin.Context) {
 			}
 		}
 		ch.TargetReleaseID = &rel.ID
-		return tx.Model(&ch).Update("target_release_id", &rel.ID).Error
+		if err := tx.Model(&ch).Update("target_release_id", &rel.ID).Error; err != nil {
+			return err
+		}
+		return recordChannelTargetEvent(tx, rel.AppID, ch.ID, rel.ID,
+			domain.ChannelEventPublished, actor, payload)
 	})
 	if err != nil {
 		failDB(c, err)
@@ -272,6 +284,7 @@ func (d Deps) handlePromote(c *gin.Context) {
 	}
 
 	now := timeNow()
+	actor := actorOf(c)
 	// The promoted release is a new row in the target environment sharing the
 	// source's artifact objects — the S3 keys are reused, no bytes move.
 	promoted := rel
@@ -318,7 +331,14 @@ func (d Deps) handlePromote(c *gin.Context) {
 			}
 		}
 		target.TargetReleaseID = &promoted.ID
-		return tx.Model(&target).Update("target_release_id", &promoted.ID).Error
+		if err := tx.Model(&target).Update("target_release_id", &promoted.ID).Error; err != nil {
+			return err
+		}
+		return recordChannelTargetEvent(tx, app.ID, target.ID, promoted.ID,
+			domain.ChannelEventPromoted, actor, map[string]any{
+				"from_release_id": rel.ID, "from_version": rel.Version,
+				"to_release_id": promoted.ID, "to_version": promoted.Version,
+			})
 	})
 	if err != nil {
 		if errorsIs(err, errAlreadyInTarget) {
@@ -360,6 +380,7 @@ func (d Deps) handleRollback(c *gin.Context) {
 		return
 	}
 	now := timeNow()
+	actor := actorOf(c)
 	err := d.DB.Transaction(func(tx *gorm.DB) error {
 		candidates := []domain.Release{}
 		// Superseded releases were published before this one and stay valid
@@ -376,6 +397,15 @@ func (d Deps) handleRollback(c *gin.Context) {
 		for _, ch := range channels {
 			if err := tx.Model(&domain.Channel{}).Where("id = ?", ch.ID).
 				Update("target_release_id", prior.ID).Error; err != nil {
+				return err
+			}
+			// The channel now serves the rollback target; the event's
+			// release_id is the new target, payload names what was undone.
+			if err := recordChannelTargetEvent(tx, rel.AppID, ch.ID, prior.ID,
+				domain.ChannelEventRolledBack, actor, map[string]any{
+					"from_release_id": rel.ID, "from_version": rel.Version,
+					"to_release_id": prior.ID, "to_version": prior.Version,
+				}); err != nil {
 				return err
 			}
 		}
