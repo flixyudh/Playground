@@ -43,7 +43,7 @@ describe('mutations', () => {
     const { loadConfig } = await import('../src/config.js');
     process.env.FLOTA_CONFIG_DIR = await mkdtemp('/tmp/flota-test-');
     const client = fakeClient();
-    await runOrgSwitch(client, { serverUrl: 'http://x', currentOrg: null, session: null }, 'acme');
+    await runOrgSwitch(client, { serverUrl: 'http://x', currentOrg: null, session: null, apiToken: null }, 'acme');
     expect(client.getOrg as ReturnType<typeof vi.fn>).toHaveBeenCalledWith('acme');
     const config = await loadConfig();
     expect(config.currentOrg).toBe('acme');

@@ -75,6 +75,32 @@ export async function runLogout(client: FlotaClient, config: FlotaConfig): Promi
   }
 }
 
+export interface TokenLoginDeps {
+  client: FlotaClient;
+  serverUrl: string;
+  token: string;
+}
+
+/**
+ * Token login for CI: verify the token with a real API call (me), then
+ * persist it as bearer credentials. The token is never echoed back.
+ */
+export async function runTokenLogin(deps: TokenLoginDeps): Promise<void> {
+  try {
+    await deps.client.me();
+  } catch (err) {
+    throw toCliError(err);
+  }
+  const config = await loadConfig();
+  await saveConfig(
+    applyConfigUpdate(config, {
+      serverUrl: deps.serverUrl,
+      apiToken: deps.token,
+      session: null,
+    }),
+  );
+}
+
 export async function runWhoami(
   client: FlotaClient,
   config: FlotaConfig,
