@@ -64,6 +64,8 @@ export interface App extends Timestamped {
   kind: AppKind;
   bundle_id: string;
   min_host_version: string;
+  /** Warn-only publish budget in bytes; null/absent = no budget. */
+  size_budget_bytes?: number | null;
 }
 
 export interface Release extends Timestamped {
@@ -79,6 +81,15 @@ export interface Release extends Timestamped {
   created_by: string | null;
   /** Set on releases created by promote: the release this one was promoted from. */
   promoted_from_release_id?: string | null;
+  /** Set when publish completed but the release strictly exceeded the app's size budget. */
+  budget_warning?: BudgetWarning | null;
+}
+
+export interface BudgetWarning {
+  code: 'size_budget_exceeded';
+  budget_bytes: number;
+  actual_bytes: number;
+  previous_bytes: number | null;
 }
 
 export interface ReleaseArtifact extends Timestamped {
@@ -222,6 +233,8 @@ export interface UpdateAppInput {
   name?: string;
   bundle_id?: string;
   min_host_version?: string;
+  /** Size budget in bytes; null clears it. */
+  size_budget_bytes?: number | null;
 }
 
 export interface ArtifactInput {

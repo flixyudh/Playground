@@ -7,10 +7,10 @@ import { AppSettingsPanel, buildChannelRows, filterChannelRows, sortChannelRows 
 import { appService } from '../api/services/apps';
 import { releaseService } from '../api/services/releases';
 import { useAuthStore } from '../stores/auth';
-import type { Channel, OrgMembership, Release, User } from '../api/types';
+import type { App, Channel, OrgMembership, Release, User } from '../api/types';
 
 vi.mock('../api/services/apps', () => ({
-  appService: { listChannels: vi.fn(), mintDeviceKey: vi.fn(), createChannel: vi.fn(), delete: vi.fn(), updateChannelRollout: vi.fn() },
+  appService: { get: vi.fn(), listChannels: vi.fn(), mintDeviceKey: vi.fn(), createChannel: vi.fn(), delete: vi.fn(), updateChannelRollout: vi.fn(), update: vi.fn() },
 }));
 vi.mock('../api/services/releases', () => ({
   releaseService: { list: vi.fn() },
@@ -29,6 +29,7 @@ function releaseFixture(id: string, version: string, createdAt = '2026-12-01T00:
     published_at: '2026-12-01T00:00:00Z',
     rolled_back_at: null,
     promoted_from_release_id: null,
+    budget_warning: null,
     created_by: 'u1',
     created_at: createdAt,
     updated_at: createdAt,
@@ -51,6 +52,10 @@ function membershipWith(role: OrgMembership['role']): OrgMembership {
   return { org: { id: 'o1', name: 'Acme', slug: 'acme', created_at: '', updated_at: '' }, role };
 }
 
+const app: App = {
+  id: 'app1', created_at: '', updated_at: '', org_id: 'o1', name: 'Checkout', slug: 'checkout', kind: 'host', bundle_id: 'com.acme.checkout', min_host_version: '1.0.0', size_budget_bytes: null,
+};
+
 const user: User = {
   id: 'u1', created_at: '', updated_at: '', email: 'dev@flota.test', name: 'Dev', email_verified_at: null,
 };
@@ -69,6 +74,7 @@ function renderPanel(initialEntry = '/acme/apps/checkout/settings') {
 beforeEach(() => {
   vi.clearAllMocks();
   useAuthStore.setState({ user, memberships: [membershipWith('owner')], activeOrgSlug: 'acme' });
+  vi.mocked(appService.get).mockResolvedValue(app);
   vi.mocked(appService.listChannels).mockResolvedValue([channelFixture('ch1', 'production', null)]);
   vi.mocked(releaseService.list).mockResolvedValue([releaseFixture('r1', '1.0.0')]);
 });
@@ -192,5 +198,45 @@ describe('AppSettingsPanel channels table', () => {
     renderPanel();
     expect(await screen.findByText(/No channels/)).toBeVisible();
     expect(screen.queryByTestId('channels-table')).toBeNull();
+  });
+});
+
+describe('AppSettingsPanel size budget', () => {
+  it('saves the budget in bytes from an MB input', async () => {
+    vi.mocked(appService.update).mockResolvedValue({ ...app, size_budget_bytes: 52_428_800 });
+    renderPanel();
+
+    const input = await screen.findByLabelText('Size budget in MB');
+    await userEvent.type(input, '50');
+    await userEvent.click(screen.getByRole('button', { name: 'Save budget' }));
+
+    await waitFor(() => expect(appService.update).toHaveBeenCalledWith('acme', 'checkout', { size_budget_bytes: 52_428_800 }));
+  });
+
+  it('clears the budget with null and only offers Clear when a budget exists', async () => {
+    vi.mocked(appService.get).mockResolvedValue({ ...app, size_budget_bytes: 52_428_800 });
+    vi.mocked(appService.update).mockResolvedValue(app);
+    renderPanel();
+
+    expect(await screen.findByRole('button', { name: 'Clear' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+
+    await waitFor(() => expect(appService.update).toHaveBeenCalledWith('acme', 'checkout', { size_budget_bytes: null }));
+  });
+
+  it('blocks saving a non-positive budget inline', async () => {
+    renderPanel();
+
+    await userEvent.type(await screen.findByLabelText('Size budget in MB'), '0');
+    expect(screen.getByRole('button', { name: 'Save budget' })).toBeDisabled();
+    expect(screen.getByText('Enter a positive number of MB')).toBeVisible();
+    expect(appService.update).not.toHaveBeenCalled();
+  });
+
+  it('hides Clear and shows the empty state when no budget is set', async () => {
+    renderPanel();
+
+    expect(await screen.findByText(/No budget set\./)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
   });
 });

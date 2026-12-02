@@ -19,11 +19,19 @@ export interface AnalyticsQuery {
   channel?: string;
 }
 
+export interface UpdateAppInput {
+  name?: string;
+  bundle_id?: string;
+  min_host_version?: string;
+  // Size budget in bytes; null clears the budget.
+  size_budget_bytes?: number | null;
+}
+
 export const appService = {
   list: (org: string): Promise<App[]> => api.get<App[]>(`/orgs/${org}/apps`).then((r) => r.data),
   get: (org: string, app: string): Promise<App> => api.get<App>(`/orgs/${org}/apps/${app}`).then((r) => r.data),
   create: (org: string, input: CreateAppInput): Promise<App> => api.post<App>(`/orgs/${org}/apps`, input).then((r) => r.data),
-  update: (org: string, app: string, patch: Partial<Pick<App, 'name' | 'bundle_id' | 'min_host_version'>>): Promise<App> =>
+  update: (org: string, app: string, patch: UpdateAppInput): Promise<App> =>
     api.patch<App>(`/orgs/${org}/apps/${app}`, patch).then((r) => r.data),
   delete: (org: string, app: string): Promise<void> => api.delete(`/orgs/${org}/apps/${app}`).then(() => undefined),
   mintDeviceKey: (org: string, app: string): Promise<{ key: string; app_id: string }> =>

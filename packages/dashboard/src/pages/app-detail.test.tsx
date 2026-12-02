@@ -44,6 +44,7 @@ function release(
     published_at: status === 'draft' ? null : '2026-12-01T00:00:00Z',
     rolled_back_at: null,
     promoted_from_release_id: opts.promotedFrom ?? null,
+    budget_warning: null,
     created_by: 'u1',
     created_at: opts.createdAt ?? '2026-12-01T00:00:00Z',
     updated_at: '2026-12-01T00:00:00Z',
@@ -61,7 +62,7 @@ const channel: Channel = {
 };
 
 const app = {
-  id: 'app1', created_at: '', updated_at: '', org_id: 'o1', name: 'Checkout', slug: 'checkout', kind: 'host' as const, bundle_id: 'com.acme.checkout', min_host_version: '1.0.0',
+  id: 'app1', created_at: '', updated_at: '', org_id: 'o1', name: 'Checkout', slug: 'checkout', kind: 'host' as const, bundle_id: 'com.acme.checkout', min_host_version: '1.0.0', size_budget_bytes: null,
 };
 
 function membershipWith(role: OrgMembership['role']): OrgMembership {
@@ -268,5 +269,66 @@ describe('Release detail panel', () => {
     renderPanel('beta');
     await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
     expect(await screen.findByTestId('detail-provenance')).toHaveTextContent('Promoted from 1.0.0');
+  });
+});
+
+describe('Release size budgets', () => {
+  const current = release('r2', 'published', '1.1.0', { createdAt: '2026-12-01T00:00:00Z' });
+  const warned = { ...current, budget_warning: { code: 'size_budget_exceeded' as const, budget_bytes: 1_048_576, actual_bytes: 1_572_864, previous_bytes: 900 } };
+
+  const detail = (rel: Release, sizes: number[]): ReleaseWithArtifacts => ({
+    release: rel,
+    artifacts: sizes.map((size_bytes, i) => ({
+      id: `a${rel.id}-${i}`, release_id: rel.id, s3_key: `orgs/o1/apps/app1/${rel.id}/file${i}.bundle`, sha256: `deadbeef${i}`, size_bytes, kind: i === 0 ? ('manifest' as const) : ('container' as const), created_at: '', updated_at: '',
+    })),
+  });
+
+  it('shows the warning banner only when the release carries a budget warning', async () => {
+    vi.mocked(releaseService.list).mockResolvedValue([current]);
+    vi.mocked(releaseService.get).mockResolvedValue(detail(warned, [1_048_576, 524_288]));
+
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+
+    const banner = await screen.findByTestId('budget-warning');
+    expect(banner).toBeVisible();
+    expect(banner).toHaveTextContent('Size budget exceeded');
+    expect(banner).toHaveTextContent('Publish succeeded');
+  });
+
+  it('shows no banner and no indicator when the app has no budget', async () => {
+    vi.mocked(releaseService.list).mockResolvedValue([current]);
+    vi.mocked(releaseService.get).mockResolvedValue(detail(current, [100]));
+
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+
+    expect(await screen.findByTestId('artifact-row')).toBeVisible();
+    expect(screen.queryByTestId('budget-warning')).toBeNull();
+    expect(screen.queryByTestId('budget-indicator')).toBeNull();
+  });
+
+  it('marks a release over budget when its total exceeds the app budget', async () => {
+    vi.mocked(appService.get).mockResolvedValue({ ...app, size_budget_bytes: 1_048_576 });
+    vi.mocked(releaseService.list).mockResolvedValue([current]);
+    vi.mocked(releaseService.get).mockResolvedValue(detail(warned, [1_572_864]));
+
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+
+    const indicator = await screen.findByTestId('budget-indicator');
+    expect(indicator).toHaveTextContent('over budget (1.5 MB of 1.0 MB)');
+  });
+
+  it('marks a release within budget when its total fits', async () => {
+    vi.mocked(appService.get).mockResolvedValue({ ...app, size_budget_bytes: 1_048_576 });
+    vi.mocked(releaseService.list).mockResolvedValue([current]);
+    vi.mocked(releaseService.get).mockResolvedValue(detail(current, [100]));
+
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+
+    const indicator = await screen.findByTestId('budget-indicator');
+    expect(indicator).toHaveTextContent('within budget (100 B of 1.0 MB)');
   });
 });

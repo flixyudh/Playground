@@ -6,11 +6,12 @@ import { releaseService } from '../api/services/releases';
 import { useAuthStore } from '../stores/auth';
 import { canPerform } from '../lib/roles';
 import { isEnvironment, ENVIRONMENTS } from '../lib/environments';
-import { formatDateTime } from '../lib/format';
+import { formatBytes, formatDateTime } from '../lib/format';
+import { bytesToMb, mbToBytes } from '../lib/release-metrics';
 import { RolloutControl } from '../components/RolloutControl';
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, Select, Spinner } from '../components/ui';
 import { toApiError } from '../api/client';
-import type { Channel, Release } from '../api/types';
+import type { App, Channel, Release } from '../api/types';
 import type { Environment } from '../lib/environments';
 
 type SortColumn = 'name' | 'environment' | 'target' | 'rollout';
@@ -148,7 +149,76 @@ function ChannelTable({ org, appSlug, channels, releases, envFilter }: { org: st
   );
 }
 
-// App settings: device key mint/rotate (shown once), channels, danger zone.
+// Size budget form: edited in MB, stored as bytes, clearable to null.
+// Keyed by the app's current budget upstream so a refetch (save, clear,
+// refetch after another admin's change) resets the input state.
+export function BudgetForm({ app, org }: { app: App; org: string }) {
+  const appSlug = app.slug;
+  const queryClient = useQueryClient();
+  const [mb, setMb] = useState(() => (app.size_budget_bytes == null ? '' : String(bytesToMb(app.size_budget_bytes))));
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const save = useMutation({
+    mutationFn: (budget: number | null) => appService.update(org, appSlug, { size_budget_bytes: budget }),
+    onSuccess: () => {
+      setSaved(true);
+      setError(null);
+      queryClient.invalidateQueries({ queryKey: ['app', org, appSlug] });
+    },
+    onError: (err) => {
+      setSaved(false);
+      setError(toApiError(err).message);
+    },
+  });
+
+  const parsed = mb.trim() === '' ? null : Number(mb);
+  const invalid = parsed != null && (!Number.isFinite(parsed) || parsed <= 0);
+
+  const submit = () => {
+    if (parsed == null) return; // nothing entered — Save is disabled
+    if (invalid) return;
+    save.mutate(mbToBytes(parsed));
+  };
+
+  return (
+    <div>
+      <p className="mt-1 text-sm text-slate-500">
+        Warn-only cap on a release's total artifact size (values above the budget are reported, never blocked).
+        {app.size_budget_bytes != null ? ` Current budget: ${formatBytes(app.size_budget_bytes)}.` : ' No budget set.'}
+      </p>
+      {saved ? <Alert tone="success">Size budget saved.</Alert> : null}
+      {error ? <Alert>{error}</Alert> : null}
+      <div className="mt-2 flex items-end gap-2">
+        <Field label="Size budget (MB)" error={invalid ? 'Enter a positive number of MB' : null}>
+          <Input
+            aria-label="Size budget in MB"
+            type="number"
+            min="0"
+            step="any"
+            placeholder="e.g. 50"
+            className="w-40"
+            value={mb}
+            onChange={(e) => {
+              setMb(e.target.value);
+              setSaved(false);
+            }}
+          />
+        </Field>
+        <Button onClick={submit} disabled={parsed == null || invalid || save.isPending}>
+          {save.isPending ? 'Saving…' : 'Save budget'}
+        </Button>
+        {app.size_budget_bytes != null ? (
+          <Button variant="secondary" onClick={() => save.mutate(null)} disabled={save.isPending}>
+            Clear
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+// App settings: device key mint/rotate (shown once), size budget, channels, danger zone.
 export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: string }) {
   const role = useAuthStore((s) => s.memberships.find((m) => m.org.slug === org)?.role);
   const canManage = role != null && canPerform(role, 'apps.manage');
@@ -165,6 +235,7 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
 
   const channels = useQuery({ queryKey: ['channels', org, appSlug], queryFn: () => appService.listChannels(org, appSlug), enabled: canManage });
   const releases = useQuery({ queryKey: ['releases', org, appSlug], queryFn: () => releaseService.list(org, appSlug), enabled: canManage });
+  const app = useQuery({ queryKey: ['app', org, appSlug], queryFn: () => appService.get(org, appSlug), enabled: canManage });
 
   const mintKey = useMutation({
     mutationFn: () => appService.mintDeviceKey(org, appSlug),
@@ -200,6 +271,11 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
           <Alert tone="success">New device key — copy it now, it is shown exactly once: <code className="break-all font-mono text-xs">{deviceKey}</code></Alert>
         ) : null}
         <Button className="mt-2" onClick={() => mintKey.mutate()} disabled={mintKey.isPending}>{mintKey.isPending ? 'Minting…' : 'Mint / rotate key'}</Button>
+      </Card>
+
+      <Card>
+        <h3 className="font-medium text-slate-900">Size budget</h3>
+        {app.isPending ? <Spinner /> : app.data ? <BudgetForm key={app.data.size_budget_bytes ?? 'none'} app={app.data} org={org} /> : null}
       </Card>
 
       <Card>
