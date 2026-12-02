@@ -164,6 +164,18 @@ func (d Deps) handleCompleteUpload(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"release": rel, "app": app.Slug, "complete": true})
 }
 
+// sumArtifactBytes totals a release's client-declared artifact sizes. The
+// server does not verify these numbers against the stored objects — the
+// budget is a guardrail over self-reported sizes.
+func sumArtifactBytes(tx *gorm.DB, releaseID uuid.UUID) (int64, error) {
+	var total int64
+	err := tx.Model(&domain.ReleaseArtifact{}).
+		Where("release_id = ?", releaseID).
+		Select("COALESCE(SUM(size_bytes), 0)").
+		Scan(&total).Error
+	return total, err
+}
+
 // handlePublish godoc
 //
 //	@Summary	Publish a draft: artifacts become resolvable on the channel
@@ -192,17 +204,37 @@ func (d Deps) handlePublish(c *gin.Context) {
 	now := timeNow()
 	actor := actorOf(c)
 	err := d.DB.Transaction(func(tx *gorm.DB) error {
+		// Warn-only budget guard: the release's total artifact size is
+		// compared against the app's budget; strictly exceeding it marks the
+		// release with a warning but never fails the publish. previous_bytes
+		// is the total of the release this publish supersedes on the channel,
+		// when one is currently targeted.
+		actual, err := sumArtifactBytes(tx, rel.ID)
+		if err != nil {
+			return err
+		}
+		ch := domain.Channel{}
+		chExists := tx.First(&ch, "app_id = ? AND name = ?", rel.AppID, rel.ReleaseChannel).Error == nil
+		var previous *int64
+		if chExists && ch.TargetReleaseID != nil {
+			prevBytes, err := sumArtifactBytes(tx, *ch.TargetReleaseID)
+			if err != nil {
+				return err
+			}
+			previous = &prevBytes
+		}
+
 		rel.Status = domain.ReleasePublished
 		rel.PublishedAt = &now
+		rel.BudgetWarning = domain.SizeBudgetWarning(app.SizeBudgetBytes, actual, previous)
 		if err := tx.Model(&rel).Updates(map[string]any{
-			"status": rel.Status, "published_at": now,
+			"status": rel.Status, "published_at": now, "budget_warning": rel.BudgetWarning,
 		}).Error; err != nil {
 			return err
 		}
 		// Channel pointer moves to the new release; the previous target is
 		// superseded but its objects stay in RustFS untouched.
-		ch := domain.Channel{}
-		if err := tx.First(&ch, "app_id = ? AND name = ?", rel.AppID, rel.ReleaseChannel).Error; err != nil {
+		if !chExists {
 			if err := tx.Create(&domain.Channel{AppID: rel.AppID, Name: rel.ReleaseChannel, TargetReleaseID: &rel.ID}).Error; err != nil {
 				return err
 			}

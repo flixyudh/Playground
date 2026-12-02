@@ -71,6 +71,12 @@ definitions:
         type: string
       org_id:
         type: string
+      size_budget_bytes:
+        description: |-
+          SizeBudgetBytes is the warn-only publish budget: total reported
+          artifact size strictly above it marks the release with a warning
+          (BudgetWarning) but never fails the publish. Null = no budget.
+        type: integer
       slug:
         type: string
       updated_at:
@@ -96,6 +102,17 @@ definitions:
     - ArtifactContainer
     - ArtifactChunk
     - ArtifactAsset
+  flota_server_internal_domain.BudgetWarning:
+    properties:
+      actual_bytes:
+        type: integer
+      budget_bytes:
+        type: integer
+      code:
+        type: string
+      previous_bytes:
+        type: integer
+    type: object
   flota_server_internal_domain.Channel:
     properties:
       app_id:
@@ -181,6 +198,12 @@ definitions:
     properties:
       app_id:
         type: string
+      budget_warning:
+        allOf:
+        - $ref: '#/definitions/flota_server_internal_domain.BudgetWarning'
+        description: |-
+          BudgetWarning is set when publish completed but the release's total
+          artifact size strictly exceeded the app's size budget.
       created_at:
         type: string
       created_by:
@@ -563,6 +586,12 @@ definitions:
         items:
           $ref: '#/definitions/server_internal_api.artifactUpload'
         type: array
+      budget_warning:
+        allOf:
+        - $ref: '#/definitions/flota_server_internal_domain.BudgetWarning'
+        description: |-
+          BudgetWarning is set when publish completed but the release's total
+          artifact size strictly exceeded the app's size budget.
       created_at:
         type: string
       created_by:
