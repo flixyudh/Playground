@@ -3,11 +3,11 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ReleasesPanel } from './app-detail';
+import { AppDetailPage, ReleasesPanel } from './app-detail';
 import { releaseService } from '../api/services/releases';
 import { appService } from '../api/services/apps';
 import { useAuthStore } from '../stores/auth';
-import type { Channel, OrgMembership, Release, User } from '../api/types';
+import type { Channel, OrgMembership, Release, ReleaseWithArtifacts, User } from '../api/types';
 
 vi.mock('../api/services/releases', () => ({
   releaseService: {
@@ -17,15 +17,21 @@ vi.mock('../api/services/releases', () => ({
     completeUpload: vi.fn(),
     publish: vi.fn(),
     rollback: vi.fn(),
+    promote: vi.fn(),
     delete: vi.fn(),
   },
   uploadArtifact: vi.fn(),
 }));
 vi.mock('../api/services/apps', () => ({
-  appService: { listChannels: vi.fn() },
+  appService: { get: vi.fn(), listChannels: vi.fn() },
 }));
 
-function release(id: string, status: Release['status'], version = '1.0.0'): Release {
+function release(
+  id: string,
+  status: Release['status'],
+  version = '1.0.0',
+  opts: { channel?: string; promotedFrom?: string | null; createdAt?: string } = {},
+): Release {
   return {
     id,
     app_id: 'app1',
@@ -33,12 +39,13 @@ function release(id: string, status: Release['status'], version = '1.0.0'): Rele
     platform: 'ios',
     runtime: 'hermes',
     status,
-    release_channel: 'production',
+    release_channel: opts.channel ?? 'production',
     mf_manifest_key: `orgs/o1/apps/app1/${id}/mf-manifest.json`,
     published_at: status === 'draft' ? null : '2026-12-01T00:00:00Z',
     rolled_back_at: null,
+    promoted_from_release_id: opts.promotedFrom ?? null,
     created_by: 'u1',
-    created_at: '2026-12-01T00:00:00Z',
+    created_at: opts.createdAt ?? '2026-12-01T00:00:00Z',
     updated_at: '2026-12-01T00:00:00Z',
   };
 }
@@ -52,6 +59,10 @@ const channel: Channel = {
   updated_at: '2026-12-01T00:00:00Z',
 };
 
+const app = {
+  id: 'app1', created_at: '', updated_at: '', org_id: 'o1', name: 'Checkout', slug: 'checkout', kind: 'host' as const, bundle_id: 'com.acme.checkout', min_host_version: '1.0.0',
+};
+
 function membershipWith(role: OrgMembership['role']): OrgMembership {
   return { org: { id: 'o1', name: 'Acme', slug: 'acme', created_at: '', updated_at: '' }, role };
 }
@@ -60,22 +71,31 @@ const user: User = {
   id: 'u1', created_at: '', updated_at: '', email: 'dev@flota.test', name: 'Dev', email_verified_at: null,
 };
 
-function renderPanel() {
+function renderWith(ui: React.ReactElement, initialEntry = '/acme/apps/checkout') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/acme/apps/checkout']}>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
-          <Route path="/:org/apps/:app" element={<ReleasesPanel org="acme" appSlug="checkout" />} />
+          <Route path="/:org/apps/:app" element={ui} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
+function renderPanel(env?: 'staging' | 'beta' | 'production') {
+  return renderWith(<ReleasesPanel org="acme" appSlug="checkout" env={env} />, env ? `/acme/apps/checkout?env=${env}` : '/acme/apps/checkout');
+}
+
+function renderPage(tab: 'releases' | 'analytics' | 'devices' | 'settings', initialEntry = '/acme/apps/checkout') {
+  return renderWith(<AppDetailPage tab={tab} />, initialEntry);
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   useAuthStore.setState({ user, memberships: [membershipWith('owner')], activeOrgSlug: 'acme' });
+  vi.mocked(appService.get).mockResolvedValue(app);
   vi.mocked(appService.listChannels).mockResolvedValue([channel]);
 });
 
@@ -117,5 +137,135 @@ describe('ReleasesPanel lifecycle', () => {
     expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Roll back' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+  });
+});
+
+describe('Environment filtering', () => {
+  const staged = release('r1', 'published', '0.9.0', { channel: 'staging', createdAt: '2026-11-30T00:00:00Z' });
+  const prod = release('r2', 'published', '1.0.0', { createdAt: '2026-12-01T00:00:00Z' });
+
+  it('renders All, staging, beta, production tabs on app detail', async () => {
+    vi.mocked(releaseService.list).mockResolvedValue([]);
+    renderPage('releases');
+    expect(await screen.findByRole('tab', { name: 'All' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'staging' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'beta' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'production' })).toBeVisible();
+  });
+
+  it('filters the release table to the selected environment', async () => {
+    vi.mocked(releaseService.list).mockResolvedValue([staged, prod]);
+    renderPanel('staging');
+    expect(await screen.findByText('0.9.0')).toBeVisible();
+    expect(screen.getAllByTestId('release-row')).toHaveLength(1);
+    expect(screen.queryByText('1.0.0')).toBeNull();
+  });
+
+  it('shows an empty state for an environment with no releases', async () => {
+    vi.mocked(releaseService.list).mockResolvedValue([prod]);
+    renderPanel('beta');
+    expect(await screen.findByText('No releases on beta')).toBeVisible();
+  });
+
+  it('the environment switcher drives the ?env= search param', async () => {
+    vi.mocked(releaseService.list).mockResolvedValue([staged, prod]);
+    renderPage('releases');
+    await userEvent.click(await screen.findByRole('tab', { name: 'staging' }));
+    expect(await screen.findByText('0.9.0')).toBeVisible();
+    expect(screen.queryByText('1.0.0')).toBeNull();
+  });
+});
+
+describe('Promote', () => {
+  it('promotes a published staging release to beta after confirmation', async () => {
+    vi.mocked(releaseService.list).mockResolvedValue([
+      release('r1', 'published', '0.9.0', { channel: 'staging', createdAt: '2026-11-30T00:00:00Z' }),
+    ]);
+    vi.mocked(releaseService.promote).mockResolvedValueOnce(
+      release('r3', 'published', '0.9.0', { channel: 'beta', promotedFrom: 'r1' }),
+    );
+
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: 'Promote' }));
+    expect(screen.getByText(/from/)).toBeVisible(); // confirm dialog names source and target
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm promote' }));
+    await waitFor(() => expect(releaseService.promote).toHaveBeenCalledWith('acme', 'checkout', 'r1', 'beta'));
+  });
+
+  it('offers every later environment from staging', async () => {
+    vi.mocked(releaseService.list).mockResolvedValue([
+      release('r1', 'published', '0.9.0', { channel: 'staging' }),
+    ]);
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: 'Promote' }));
+    const select = screen.getByLabelText(/Target environment/i) as HTMLSelectElement;
+    expect([...select.options].map((o) => o.value)).toEqual(['beta', 'production']);
+  });
+
+  it('blocks promotion for drafts and for production (no later environment)', async () => {
+    vi.mocked(releaseService.list).mockResolvedValue([
+      release('r1', 'draft', '1.1.0', { channel: 'staging', createdAt: '2026-12-02T00:00:00Z' }),
+      release('r2', 'published', '1.0.0', { createdAt: '2026-12-01T00:00:00Z' }),
+    ]);
+    renderPanel();
+    const buttons = await screen.findAllByRole('button', { name: 'Promote' });
+    expect(buttons).toHaveLength(2);
+    for (const b of buttons) expect(b).toBeDisabled();
+  });
+
+  it('does not render a Promote action for custom channels', async () => {
+    vi.mocked(releaseService.list).mockResolvedValue([
+      release('r1', 'published', '1.0.0', { channel: 'canary' }),
+    ]);
+    renderPanel();
+    expect(await screen.findByText('1.0.0')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Promote' })).toBeNull();
+  });
+
+  it('shows promoted-from provenance on the promoted row', async () => {
+    vi.mocked(releaseService.list).mockResolvedValue([
+      release('r1', 'superseded', '0.9.0', { channel: 'staging', createdAt: '2026-11-30T00:00:00Z' }),
+      release('r3', 'published', '0.9.0', { channel: 'beta', promotedFrom: 'r1' }),
+    ]);
+    renderPanel('beta');
+    expect(await screen.findByTestId('promoted-from')).toHaveTextContent('promoted from 0.9.0');
+  });
+});
+
+describe('Release detail panel', () => {
+  const prior = release('r1', 'superseded', '1.0.0', { createdAt: '2026-11-30T00:00:00Z' });
+  const current = release('r2', 'published', '1.1.0', { createdAt: '2026-12-01T00:00:00Z' });
+
+  const detail = (rel: Release, sizes: number[]): ReleaseWithArtifacts => ({
+    release: rel,
+    artifacts: sizes.map((size_bytes, i) => ({
+      id: `a${rel.id}-${i}`, release_id: rel.id, s3_key: `orgs/o1/apps/app1/${rel.id}/file${i}.bundle`, sha256: `deadbeef${i}`, size_bytes, kind: i === 0 ? ('manifest' as const) : ('container' as const), created_at: '', updated_at: '',
+    })),
+  });
+
+  it('lists artifacts with sha256, size, and kind, and shows the size delta vs the prior release', async () => {
+    vi.mocked(releaseService.list).mockResolvedValue([prior, current]);
+    vi.mocked(releaseService.get).mockImplementation(async (id) =>
+      id === 'r2' ? detail(current, [100, 900]) : detail(prior, [100, 600]),
+    );
+
+    renderPanel();
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Details' }))[1]!);
+
+    expect(await screen.findByText('file1.bundle')).toBeVisible();
+    expect(screen.getByText('deadbeef0')).toBeVisible();
+    expect(screen.getByText('900 B')).toBeVisible();
+    expect(screen.getByText('container')).toBeVisible();
+    expect(screen.getByTestId('size-delta')).toHaveTextContent('+300 B vs 1.0.0');
+  });
+
+  it('shows provenance in the detail panel for a promoted release', async () => {
+    const promoted = release('r3', 'published', '0.9.0', { channel: 'beta', promotedFrom: 'r1' });
+    vi.mocked(releaseService.list).mockResolvedValue([prior, promoted]);
+    vi.mocked(releaseService.get).mockResolvedValue(detail(promoted, [50]));
+
+    renderPanel('beta');
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    expect(await screen.findByTestId('detail-provenance')).toHaveTextContent('Promoted from 1.0.0');
   });
 });

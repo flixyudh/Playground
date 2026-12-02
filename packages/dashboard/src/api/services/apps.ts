@@ -1,5 +1,5 @@
 import { api } from '../index';
-import type { AggRow, AnalyticsMetric, App, Channel } from '../types';
+import type { AggRow, AnalyticsMetric, App, Channel, DeviceList } from '../types';
 
 export interface CreateAppInput {
   name: string;
@@ -15,6 +15,8 @@ export interface AnalyticsQuery {
   to?: string;
   groupBy?: 'hour' | 'day';
   by?: 'release' | 'platform' | 'version';
+  // Restrict to events attributed to releases on this channel (environment).
+  channel?: string;
 }
 
 export const appService = {
@@ -30,6 +32,10 @@ export const appService = {
   listChannels: (org: string, app: string): Promise<Channel[]> => api.get<Channel[]>(`/orgs/${org}/apps/${app}/channels`).then((r) => r.data),
   createChannel: (org: string, app: string, name: string): Promise<Channel> =>
     api.post<Channel>(`/orgs/${org}/apps/${app}/channels`, { name }).then((r) => r.data),
+
+  // Device inventory (paginated). limit default 50, max 200.
+  listDevices: (org: string, app: string, limit = 50, offset = 0): Promise<DeviceList> =>
+    api.get<DeviceList>(`/orgs/${org}/apps/${app}/devices`, { params: { limit, offset } }).then((r) => r.data),
 
   analytics: (org: string, app: string, query: AnalyticsQuery): Promise<AggRow[]> =>
     api.get<AggRow[]>(`/orgs/${org}/apps/${app}/analytics`, { params: query }).then((r) => r.data),

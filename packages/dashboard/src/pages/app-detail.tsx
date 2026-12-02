@@ -1,30 +1,63 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { appService } from '../api/services/apps';
 import { releaseService, uploadArtifact } from '../api/services/releases';
 import { AnalyticsPanel } from './analytics';
+import { DevicesPanel } from './devices';
 import { AppSettingsPanel } from './app-settings';
 import { useAuthStore } from '../stores/auth';
 import { canPerform } from '../lib/roles';
+import { ENVIRONMENTS, promotedFromVersion } from '../lib/environments';
 import { formatBytes, formatDateTime } from '../lib/format';
+import { onEnvironmentChannel, priorReleaseOnChannel, promoteTargets, sizeDelta, totalBytes } from '../lib/release-metrics';
 import { Alert, Badge, Button, EmptyState, Modal, Spinner } from '../components/ui';
 import { toApiError } from '../api/client';
 import type { Channel, Release } from '../api/types';
+import type { Environment } from '../lib/environments';
 
 const APP_TABS = [
   { key: 'releases', label: 'Releases' },
   { key: 'analytics', label: 'Analytics' },
+  { key: 'devices', label: 'Devices' },
   { key: 'settings', label: 'Settings' },
 ] as const;
 
 type AppTab = (typeof APP_TABS)[number]['key'];
 
+// Environment switcher: 'all' preserves the unfiltered view (custom channels
+// have no tab of their own); each environment filters releases/analytics.
+function EnvironmentSwitcher({ value, onChange }: { value: Environment | 'all'; onChange: (env: Environment | 'all') => void }) {
+  const options: (Environment | 'all')[] = ['all', ...ENVIRONMENTS];
+  return (
+    <div className="flex rounded-md border border-slate-300 bg-white text-sm" role="tablist" aria-label="Environment">
+      {options.map((env) => (
+        <button
+          key={env}
+          type="button"
+          role="tab"
+          aria-selected={value === env}
+          onClick={() => onChange(env)}
+          className={`px-3 py-1 ${value === env ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}
+        >
+          {env === 'all' ? 'All' : env}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function AppDetailPage({ tab }: { tab: AppTab }) {
   const params = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const org = params['org'] ?? '';
   const appSlug = params['app'] ?? '';
   const app = useQuery({ queryKey: ['app', org, appSlug], queryFn: () => appService.get(org, appSlug) });
+  const envParam = searchParams.get('env');
+  const env: Environment | 'all' = envParam === 'staging' || envParam === 'beta' || envParam === 'production' ? envParam : 'all';
+  const setEnv = (next: Environment | 'all') => {
+    setSearchParams(next === 'all' ? {} : { env: next });
+  };
 
   if (app.isPending) return <Spinner />;
   if (app.isError) return <Alert>{toApiError(app.error).message}</Alert>;
@@ -38,26 +71,32 @@ export function AppDetailPage({ tab }: { tab: AppTab }) {
         <h1 className="text-xl font-semibold text-slate-900">{app.data.name}</h1>
         <p className="text-xs text-slate-500">{app.data.kind} · {app.data.bundle_id || app.data.slug} · min host {app.data.min_host_version}</p>
       </header>
-      <nav className="flex gap-4 border-b border-slate-200 text-sm">
-        {APP_TABS.map((t) => (
-          <Link
-            key={t.key}
-            to={`/${org}/apps/${appSlug}${t.key === 'releases' ? '' : `/${t.key}`}`}
-            className={tab === t.key ? 'border-b-2 border-indigo-600 pb-2 font-medium text-indigo-700' : 'pb-2 text-slate-600 hover:text-slate-900'}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
-      {tab === 'releases' ? <ReleasesPanel org={org} appSlug={appSlug} /> : null}
-      {tab === 'analytics' ? <AnalyticsPanel org={org} appSlug={appSlug} /> : null}
+      <div className="flex items-center justify-between gap-4">
+        <nav className="flex gap-4 border-b border-slate-200 text-sm">
+          {APP_TABS.map((t) => (
+            <Link
+              key={t.key}
+              to={`/${org}/apps/${appSlug}${t.key === 'releases' ? '' : `/${t.key}`}${env === 'all' ? '' : `?env=${env}`}`}
+              className={tab === t.key ? 'border-b-2 border-indigo-600 pb-2 font-medium text-indigo-700' : 'pb-2 text-slate-600 hover:text-slate-900'}
+            >
+              {t.label}
+            </Link>
+          ))}
+        </nav>
+        <EnvironmentSwitcher value={env} onChange={setEnv} />
+      </div>
+      {tab === 'releases' ? <ReleasesPanel org={org} appSlug={appSlug} env={env} /> : null}
+      {tab === 'analytics' ? <AnalyticsPanel org={org} appSlug={appSlug} env={env} /> : null}
+      {tab === 'devices' ? <DevicesPanel org={org} appSlug={appSlug} /> : null}
       {tab === 'settings' ? <AppSettingsPanel org={org} appSlug={appSlug} /> : null}
     </div>
   );
 }
 
-// Releases: table with lifecycle actions gated by the role matrix.
-export function ReleasesPanel({ org, appSlug }: { org: string; appSlug: string }) {
+// Releases: environment-filtered table with lifecycle actions gated by the
+// role matrix. Promote reuses the publish machinery server-side — the same
+// artifact bytes land in a later environment's channel.
+export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appSlug: string; env?: Environment | 'all' }) {
   const role = useAuthStore((s) => s.memberships.find((m) => m.org.slug === org)?.role);
   const canDraft = role != null && canPerform(role, 'releases.draft');
   const canPublish = role != null && canPerform(role, 'releases.publish');
@@ -66,6 +105,8 @@ export function ReleasesPanel({ org, appSlug }: { org: string; appSlug: string }
   const [uploading, setUploading] = useState(false);
   const [confirmPublish, setConfirmPublish] = useState<Release | null>(null);
   const [confirmRollback, setConfirmRollback] = useState<Release | null>(null);
+  const [confirmPromote, setConfirmPromote] = useState<Release | null>(null);
+  const [detail, setDetail] = useState<Release | null>(null);
 
   const releases = useQuery({ queryKey: ['releases', org, appSlug], queryFn: () => releaseService.list(org, appSlug) });
   const channels = useQuery({ queryKey: ['channels', org, appSlug], queryFn: () => appService.listChannels(org, appSlug) });
@@ -81,6 +122,15 @@ export function ReleasesPanel({ org, appSlug }: { org: string; appSlug: string }
     },
     onError: (err) => setError(toApiError(err).message),
   });
+  const promote = useMutation({
+    mutationFn: ({ id, to }: { id: string; to: string }) => releaseService.promote(org, appSlug, id, to),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['releases', org, appSlug] });
+      queryClient.invalidateQueries({ queryKey: ['channels', org, appSlug] });
+      setConfirmPromote(null);
+    },
+    onError: (err) => setError(toApiError(err).message),
+  });
   const remove = useMutation({
     mutationFn: (id: string) => releaseService.delete(id),
     onSuccess: () => releases.refetch(),
@@ -90,6 +140,8 @@ export function ReleasesPanel({ org, appSlug }: { org: string; appSlug: string }
   if (releases.isPending || channels.isPending) return <Spinner />;
   if (releases.isError) return <Alert>{toApiError(releases.error).message}</Alert>;
 
+  const all = releases.data ?? [];
+  const visible = env === 'all' ? all : all.filter((r) => r.release_channel === env);
   const channelByName = new Map<string, Channel>((channels.data ?? []).map((c) => [c.name, c]));
   const channelTarget = (r: Release): string | null => {
     const ch = channelByName.get(r.release_channel);
@@ -99,13 +151,13 @@ export function ReleasesPanel({ org, appSlug }: { org: string; appSlug: string }
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-medium text-slate-900">Releases</h2>
+        <h2 className="text-lg font-medium text-slate-900">Releases{env === 'all' ? '' : ` · ${env}`}</h2>
         {canDraft ? <Button onClick={() => setUploading(true)}>Upload release</Button> : null}
       </div>
       {error ? <Alert>{error}</Alert> : null}
-      {(releases.data ?? []).length === 0 ? (
+      {visible.length === 0 ? (
         <EmptyState
-          title="No releases yet"
+          title={env === 'all' ? 'No releases yet' : `No releases on ${env}`}
           hint={canDraft ? 'Upload a draft: pick the mf-manifest.json plus container/chunk files, then publish it to a channel.' : 'No releases — drafts appear here once uploaded.'}
           action={canDraft ? <Button onClick={() => setUploading(true)}>Upload release</Button> : undefined}
         />
@@ -124,18 +176,35 @@ export function ReleasesPanel({ org, appSlug }: { org: string; appSlug: string }
               </tr>
             </thead>
             <tbody>
-              {(releases.data ?? []).map((r) => {
+              {visible.map((r) => {
                 const onChannel = channelTarget(r);
+                const provenance = promotedFromVersion(all, r);
+                const targets = promoteTargets(r);
+                const promoteBlocked = !canPublish || targets.length === 0;
+                const promoteTitle = !canPublish
+                  ? 'Requires the publish role'
+                  : targets.length === 0
+                    ? r.status === 'draft' || r.status === 'rolled_back'
+                      ? 'Only published releases can be promoted'
+                      : 'No later environment to promote to'
+                    : '';
                 return (
                   <tr key={r.id} data-testid="release-row" className="border-t border-slate-100">
                     <td className="px-4 py-2 font-mono text-xs">{r.version}</td>
                     <td className="px-4 py-2">{r.platform}</td>
                     <td className="px-4 py-2">{r.runtime}</td>
                     <td className="px-4 py-2"><Badge value={r.status} /></td>
-                    <td className="px-4 py-2">{onChannel ? `${onChannel} ★` : r.release_channel}</td>
+                    <td className="px-4 py-2">
+                      {onChannel ? `${onChannel} ★` : r.release_channel}
+                      {provenance ? <span data-testid="promoted-from" className="block text-xs text-slate-500">promoted from {provenance}</span> : null}
+                    </td>
                     <td className="px-4 py-2 text-slate-500">{formatDateTime(r.published_at ?? r.created_at)}</td>
                     <td className="px-4 py-2 text-right">
                       <div className="flex justify-end gap-1">
+                        <Button variant="secondary" onClick={() => setDetail(r)}>Details</Button>
+                        {onEnvironmentChannel(r) ? (
+                          <Button onClick={() => setConfirmPromote(r)} disabled={promoteBlocked} title={promoteTitle || undefined}>Promote</Button>
+                        ) : null}
                         {r.status === 'draft' && canPublish ? (
                           <Button onClick={() => setConfirmPublish(r)}>Publish</Button>
                         ) : null}
@@ -155,6 +224,15 @@ export function ReleasesPanel({ org, appSlug }: { org: string; appSlug: string }
         </div>
       )}
       {uploading && canDraft ? <UploadWizard org={org} appSlug={appSlug} onClose={() => setUploading(false)} /> : null}
+      {confirmPromote ? (
+        <PromoteModal
+          release={confirmPromote}
+          pending={promote.isPending}
+          onClose={() => setConfirmPromote(null)}
+          onConfirm={(to) => promote.mutate({ id: confirmPromote.id, to })}
+        />
+      ) : null}
+      {detail ? <ReleaseDetailModal release={detail} releases={all} onClose={() => setDetail(null)} /> : null}
       {confirmPublish ? (
         <Modal title="Publish release" onClose={() => setConfirmPublish(null)}>
           <p className="text-sm text-slate-600">
@@ -180,6 +258,120 @@ export function ReleasesPanel({ org, appSlug }: { org: string; appSlug: string }
         </Modal>
       ) : null}
     </div>
+  );
+}
+
+// Promote confirmation: offers only the later environments (empty list =
+// same-env/backward/non-servable — the button that opened this modal is
+// already disabled, this mirrors the server's CanPromote refusals).
+function PromoteModal({
+  release,
+  pending,
+  onClose,
+  onConfirm,
+}: {
+  release: Release;
+  pending: boolean;
+  onClose: () => void;
+  onConfirm: (to: string) => void;
+}) {
+  const targets = promoteTargets(release);
+  const [to, setTo] = useState(targets[0] ?? '');
+  return (
+    <Modal title="Promote release" onClose={onClose}>
+      {targets.length === 0 ? (
+        <p className="text-sm text-slate-600">This release cannot be promoted (not servable, or no later environment).</p>
+      ) : (
+        <>
+          <p className="text-sm text-slate-600">
+            Promote <span className="font-mono">{release.version}</span> from <strong>{release.release_channel}</strong> to{' '}
+            {targets.length === 1 ? <strong>{targets[0]}</strong> : (
+              <select aria-label="Target environment" value={to} onChange={(e) => setTo(e.target.value)} className="rounded border border-slate-300 px-2 py-1">
+                {targets.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            )}
+            ? The target environment's current release is superseded; the same artifacts are served without re-upload.
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" onClick={onClose}>Cancel</Button>
+            <Button data-testid="confirm-promote" onClick={() => onConfirm(to)} disabled={pending || !to}>Confirm promote</Button>
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+// Release detail (D2/D3): artifact list with sha256/size/kind from
+// GET /releases/:id, plus total size and delta vs the prior release on the
+// same channel.
+function ReleaseDetailModal({ release, releases, onClose }: { release: Release; releases: Release[]; onClose: () => void }) {
+  const detail = useQuery({ queryKey: ['release', release.id], queryFn: () => releaseService.get(release.id) });
+  const prior = priorReleaseOnChannel(releases, release);
+  const priorDetail = useQuery({
+    queryKey: ['release', prior?.id],
+    queryFn: () => releaseService.get(prior!.id),
+    enabled: prior != null,
+  });
+  const provenance = promotedFromVersion(releases, release);
+  const currentBytes = detail.data ? totalBytes(detail.data.artifacts) : null;
+  const delta = currentBytes != null && priorDetail.data ? sizeDelta(currentBytes, totalBytes(priorDetail.data.artifacts)) : null;
+
+  return (
+    <Modal title={`Release ${release.version}`} onClose={onClose}>
+      {detail.isPending ? <Spinner /> : null}
+      {detail.isError ? <Alert>{toApiError(detail.error).message}</Alert> : null}
+      {detail.data ? (
+        <div className="space-y-3 text-sm">
+          <div className="flex flex-wrap gap-x-6 gap-y-1 text-slate-600">
+            <span>Status: {detail.data.release.status}</span>
+            <span>Channel: {detail.data.release.release_channel}</span>
+            <span>Platform: {detail.data.release.platform}</span>
+            <span>Runtime: {detail.data.release.runtime}</span>
+          </div>
+          {provenance ? (
+            <p data-testid="detail-provenance" className="text-xs text-slate-500">Promoted from {provenance}</p>
+          ) : null}
+          <p className="font-medium text-slate-900">
+            Artifacts ({detail.data.artifacts.length})
+            {currentBytes != null ? ` · total ${formatBytes(currentBytes)}` : ''}
+            {delta != null ? (
+              <span data-testid="size-delta" className={delta > 0 ? ' text-red-600' : delta < 0 ? ' text-green-700' : ''}>
+                {' '}({delta > 0 ? '+' : ''}{formatBytes(delta)} vs {prior?.version})
+              </span>
+            ) : null}
+          </p>
+          {detail.data.artifacts.length === 0 ? (
+            <p className="text-slate-500">No artifacts recorded for this release.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50 text-left uppercase text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2">File</th>
+                    <th className="px-3 py-2">Kind</th>
+                    <th className="px-3 py-2">sha256</th>
+                    <th className="px-3 py-2">Size</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detail.data.artifacts.map((a) => (
+                    <tr key={a.id} data-testid="artifact-row" className="border-t border-slate-100">
+                      <td className="px-3 py-2 font-mono break-all">{a.s3_key.split('/').pop()}</td>
+                      <td className="px-3 py-2"><Badge value={a.kind} /></td>
+                      <td className="px-3 py-2 font-mono break-all text-slate-500">{a.sha256}</td>
+                      <td className="px-3 py-2">{formatBytes(a.size_bytes)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : null}
+    </Modal>
   );
 }
 
