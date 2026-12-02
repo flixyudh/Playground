@@ -1,0 +1,123 @@
+---
+id: first-steps
+title: First org, app, and release
+---
+
+# First org, app, and release
+
+This walkthrough bootstraps a fresh FLOTA stack into a working
+org → app → published release, using the dashboard and the CLI. (If you used
+`pnpm seed`, the same entities already exist as `demo-org` / `demo-app` — the
+[Demo walkthrough](/docs/demo) tours them.)
+
+Everything below can also be done through the REST API directly — the CLI
+itself is a thin client over it (see [REST API](/docs/reference/rest-api)).
+
+## 1. Register and sign in
+
+With the stack running (see [Quickstart](/docs/quickstart)), either register in
+the dashboard at http://localhost:8080 or use the CLI:
+
+```sh
+pnpm build                                    # builds @flota/sdk, then the CLI
+node packages/cli/dist/bin/flota.js login
+```
+
+`flota login` prompts for the server URL (default `http://localhost:8080`),
+your email, and your password. After
+`pnpm link --global` (or an alias to the path above) the `flota` command is
+available directly.
+
+:::tip Passwordless alternatives
+For scripts and CI, login non-interactively with `--email` + `--password-stdin`,
+or skip login entirely with an API token: `flota login --token <token>` or the
+`FLOTA_TOKEN` environment variable (see [API tokens](/docs/guides/api-tokens)).
+:::
+
+## 2. Create an organization
+
+Dashboard: **Create org** on the org switcher. CLI:
+
+```sh
+flota org create "My Org"          # creator becomes owner; the org becomes the CLI's current org
+flota org list                     # confirm it exists
+```
+
+The creator becomes the org **owner** in the same transaction. The org `slug`
+is slugified from the name unless you pass `--slug`, and `org create` makes the
+new org the CLI's current org (verify with `flota org switch <slug>`, which
+also confirms membership: `current org is now … (N members, you are owner)`).
+
+## 3. Register an app
+
+An app is a Re.Pack host or mini-app. CLI:
+
+```sh
+flota app register "My Host" \
+  --kind host \
+  --bundle-id com.example.host \
+  --min-host-version 1.0.0
+```
+
+Registering an app **creates its three default channels automatically**:
+`staging`, `beta`, and `production`. Custom channels can be added later
+(see [Channels and environments](/docs/guides/channels-and-environments)).
+
+## 4. Mint the device key
+
+Devices authenticate with a per-app key sent as the `X-FloTA-App-Key` header:
+
+```sh
+flota app device-key my-host
+```
+
+The key is **shown exactly once** — store it wherever the device will read it
+from. If it leaks, run the command again: minting rotates the key and the old
+one stops working.
+
+## 5. Publish a release
+
+The full publish flow is a lifecycle — draft, artifact upload, complete, publish:
+
+```sh
+flota releases upload my-host \
+  --release-version 1.0.0 \
+  --platform ios \
+  --runtime jsc \
+  --channel staging \
+  --files ./dist/mf-manifest.json,./dist/my-host.container.bundle \
+  --yes
+```
+
+Behind the scenes this creates a draft release, computes each artifact's
+SHA-256, PUTs the bytes to presigned URLs on the object store, completes the
+upload, and publishes to the `staging` channel. The interactive form (no flags)
+works too. Details and the equivalent dashboard flow:
+[Tutorial — publish via CLI](/docs/tutorial/publish-via-cli) and
+[publish via dashboard](/docs/tutorial/publish-via-dashboard).
+
+## 6. Verify a device resolve
+
+Confirm the release is servable with any device key (the TS and Go SDKs wrap
+this — [Go example](/docs/tutorial/go-sdk-resolve)):
+
+```sh
+curl -H "X-FloTA-App-Key: $KEY" \
+  "http://localhost:8080/device/v1/resolve?app=my-host&channel=staging&platform=ios&runtime=jsc"
+```
+
+A servable release answers with the [resolve contract](/docs/reference/resolve-contract):
+a presigned manifest `entry`, the expected `integrity.sha256`, and the cache
+policy. A 404 means nothing servable matched — publish first.
+
+## 7. Promote toward production
+
+When the staging release looks good, walk it up the environment ladder:
+
+```sh
+flota releases promote <release-id> my-host --to beta
+flota releases promote <release-id> my-host --to production
+```
+
+The complete rollout workflow, including percentage-based staged rollouts:
+[Staged rollouts and promote](/docs/tutorial/staged-rollout-and-promote).

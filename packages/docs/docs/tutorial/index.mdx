@@ -1,0 +1,47 @@
+---
+title: Tutorial overview
+slug: /category/tutorial
+---
+
+# Tutorial — publish, integrate, resolve, roll out
+
+This tutorial walks the full life of a release through FLOTA, end to end. Every
+step is grounded in the real tools — the commands are the actual CLI surface
+and the code samples compile against the actual SDKs.
+
+## What you will do
+
+1. **[Publish a release via the CLI](/docs/tutorial/publish-via-cli)** — the
+   scripted path: draft, presigned artifact upload, complete, publish, watch.
+2. **[Publish a release via the dashboard](/docs/tutorial/publish-via-dashboard)**
+   — the same lifecycle driven from the browser.
+3. **[Integrate the TS SDK in a Re.Pack host](/docs/tutorial/ts-sdk-host)** —
+   wire resolve into `ScriptManager`, verify integrity, and get lifecycle
+   analytics for free.
+4. **[Resolve from a device with the Go SDK](/docs/tutorial/go-sdk-resolve)** —
+   the same contract from Go, with retries, TTL caching, and offline fallback.
+5. **[Run a staged rollout and promote](/docs/tutorial/staged-rollout-and-promote)**
+   — take a release from 10% of devices to the production channel, with
+   rollback ready.
+
+## Prerequisites
+
+- A running stack ([Quickstart](/docs/quickstart)) — the API on :8080 with
+  dashboard and Swagger reachable.
+- The CLI built and signed in, or an API token — see
+  [First steps, step 1](/docs/first-steps#1-register-and-sign-in).
+- For step 3: a Re.Pack React Native host app (the SDK's only peer dependency
+  is `@callstack/repack`).
+- For step 4: Go 1.23+.
+
+## The moving parts you will touch
+
+| Part | Where it lives | What it does |
+|---|---|---|
+| Release lifecycle | API `/api/v1` + dashboard + CLI | draft → upload → complete → publish, plus promote/rollback |
+| Object storage | RustFS (S3 API) on :9000 | holds bundle bytes; uploads are presigned PUTs |
+| Device surface | API `/device/v1` | resolve, events, bundle fetch — per-app-key auth |
+| Analytics | API + SDKs | resolve/download/install events, batched and deduplicated |
+
+If you want the short version first, the [demo walkthrough](/docs/demo) tours
+a fully seeded stack without writing anything.

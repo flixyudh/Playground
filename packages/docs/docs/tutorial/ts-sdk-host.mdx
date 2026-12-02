@@ -1,0 +1,160 @@
+---
+title: Integrate the TS SDK in a Re.Pack host
+---
+
+# Integrate the TS SDK in a Re.Pack host
+
+This page wires a React Native host app to FLOTA with `@flota/sdk` so that
+`ScriptManager` resolves mini-app containers through the FLOTA
+[resolve contract](/docs/reference/resolve-contract), verifies their integrity,
+and reports lifecycle analytics.
+
+The SDK has **zero runtime dependencies** — its only peer dependency is
+`@callstack/repack`, which is never imported at runtime or bundled. The
+resolver adapter returns the structural shape `ScriptManager` resolvers accept
+(a URL, or `{ url, cache }`), so it plugs into
+`ScriptManager.shared.addResolver(...)` without a build-time dependency.
+
+## One-line setup: `createFlota`
+
+```ts
+import { ScriptManager, Script } from '@callstack/repack';
+import { createFlota } from '@flota/sdk';
+
+const flota = createFlota({
+  serverUrl: 'https://flota.example.com',
+  appKey: '<device key>',   // X-FloTA-App-Key — mint with `flota app device-key <app>`
+  appSlug: 'my-host',
+  channel: 'production',
+});
+
+// Everything FLOTA answers is wired here:
+ScriptManager.shared.addResolver(flota.scriptResolver);
+```
+
+`createFlota` returns a `FlotaRuntime`:
+
+| Member | Purpose |
+|---|---|
+| `device` | the `DeviceClient` — resolve, bundle fetch with integrity verification |
+| `reporter` | the `AnalyticsReporter` — batched event upload |
+| `resolve(params?)` | one-off resolve outside a script load |
+| `scriptResolver` | pass to `ScriptManager.shared.addResolver(...)` |
+| `track(event)` | queue a custom analytics event |
+| `flush()` | flush queued events immediately |
+| `stop()` | stop the flush timer (call on app background/unmount) |
+
+## What the resolver does
+
+`createFlota` builds the resolver with `createScriptResolver` configured for
+your `appSlug`. On every script load Re.Pack hands the resolver the script id,
+and the adapter decides:
+
+- **Container scripts** — the script id is the remote name (or Re.Pack's
+  `app_<id>` container form, or `<remote>.bundle`): the adapter resolves the
+  current release for the channel and returns the presigned `entry` URL with
+  `cache: false` — **presigned entries are short-lived and never cached
+  client-side**.
+- **Everything else** (chunks, assets) — the adapter returns `undefined` so
+  the next resolver handles them; chunks resolve relative to the manifest
+  origin.
+
+Optional integrity verification (`verify`):
+
+```ts
+const flota = createFlota({
+  // ...as above
+  verify: {
+    onMismatch: (info) => {
+      // info: { response, expectedSha256, actualSha256 }
+      // Return a replacement resolution, or undefined to defer to the next
+      // resolver (e.g. a locally bundled fallback).
+      return undefined;
+    },
+  },
+});
+```
+
+When `verify` is enabled the resolver fetches the container bytes and checks
+them against the resolve response's `integrity.sha256` **before** handing out
+the URL. Without an `onMismatch` hook, a mismatch throws
+`IntegrityMismatchError` — a tampered or truncated bundle is never served
+silently.
+
+## Automatic lifecycle events
+
+By default `createFlota` reports analytics events on its own — each event can
+be opted out individually:
+
+```ts
+const flota = createFlota({
+  // ...
+  autoEvents: {
+    open: true,      // once when createFlota runs
+    download: true,  // when the resolver first resolves a release
+    install: true,   // after download, for the same release load
+  },
+});
+```
+
+`download`/`install` fire **once per release load**, deduplicated by release
+id — Re.Pack calling the resolver twice for the same load never double-reports.
+Custom events queue through `flota.track(...)`, with `type` one of
+`open | download | install | rollback | resolve_miss`, optional device/release
+context, and a free-form `payload`:
+
+```ts
+flota.track({
+  type: 'resolve_miss',
+  device_id: deviceId,
+  payload: { reason: 'no servable release' },
+});
+```
+
+## Resolve cache and offline behavior
+
+The device client caches resolve responses and keeps a last-good copy:
+
+```ts
+const flota = createFlota({
+  // ...
+  storage: asyncStorageAdapter,   // persistent cache — pass AsyncStorage on React Native
+  onStorageError: (err) => console.warn('resolve cache unavailable', err),
+});
+```
+
+- A successful resolve is cached per channel/params; repeated loads reuse it.
+- When the network is unreachable, the client falls back to the **last-good
+  cached resolve** for those params — with no cache it surfaces
+  `OfflineError`.
+- Resolve responses carry `cache.maxAgeSec`; the server controls freshness
+  centrally (default 60s — see `FLOTA_RESOLVE_CACHE_SEC` in
+  [Configuration](/docs/reference/configuration)).
+
+## Release parameters
+
+Restrict what a host accepts with `resolveParams`:
+
+```ts
+import { createScriptResolver } from '@flota/sdk';
+
+const resolver = createScriptResolver(flota.device, {
+  remoteName: 'my-host',
+  resolveParams: {
+    platform: 'ios',        // "ios" | "android"
+    runtime: 'hermes',      // "hermes" | "jsc"
+    hostVersion: '1.2.0',   // releases carry a minimum host version
+  },
+  channel: 'beta',
+});
+```
+
+The server picks the servable release for those parameters and answers 404
+when nothing matches — see the
+[resolve contract](/docs/reference/resolve-contract) for the exact semantics.
+
+## See also
+
+- [Publish via the CLI](/docs/tutorial/publish-via-cli) — get a release into the channel first
+- [Go SDK resolve](/docs/tutorial/go-sdk-resolve) — the same contract from Go
+- [TS SDK reference](/docs/reference/ts-sdk) — full API surface

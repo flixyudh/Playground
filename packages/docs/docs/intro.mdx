@@ -1,0 +1,82 @@
+---
+id: intro
+title: What is FLOTA?
+---
+
+# What is FLOTA?
+
+FLOTA is a **control plane for [Re.Pack](https://re-pack.com) pure-runtime Module Federation**.
+In a pure-runtime setup a React Native host app does not ship its mini-apps inside the binary:
+the host downloads JavaScript bundles and federation containers at runtime and executes them.
+That indirection is what makes over-the-air updates possible — and it creates a set of
+operational questions the RN toolchain does not answer:
+
+- Which mini-app versions exist, and which one is **live** for each environment?
+- Which release should a **specific device** load right now?
+- How do you roll a release out to 10% of devices, watch it, then promote or roll back?
+- Who published what, when — and what artifacts were in the bundle?
+
+FLOTA answers those questions. It is the layer between your release tooling
+(CLI, dashboard, SDKs) and your devices.
+
+## What FLOTA manages
+
+| Concept | What it is |
+|---|---|
+| **Organization** | A tenant. Every app, member, and API token belongs to one org, addressed by its `slug` (e.g. `demo-org`). |
+| **App** | A Re.Pack host or mini-app inside an org, addressed by its `slug` (e.g. `demo-app`). An app has a `kind` (`host` or `mini`), a bundle identifier, and an optional size budget. |
+| **Release** | A versioned, immutable set of artifacts (a federation manifest plus container bundles) published to a channel. A release moves through the lifecycle `draft → uploaded → published`, and can be superseded, rolled back, or deleted. |
+| **Channel** | A named pointer to the servable release for an app — `staging`, `beta`, and `production` exist by default, and custom channels (e.g. `canary`) can be created. |
+| **Environment** | The promotion ladder for releases: `staging → beta → production`. Promote moves a release up the ladder; rollback re-points a channel at the previous servable release. |
+| **Device key** | A per-app key that authenticates device-surface calls (`X-FloTA-App-Key` header). Shown exactly once when minted. |
+| **API token** | An org-scoped bearer token for server-side automation and the CLI in CI. Also shown exactly once. |
+
+## The surfaces
+
+| Surface | What it is |
+|---|---|
+| **Go API** (`server/`) | Gin HTTP API — `/api/v1` for the dashboard and CLI, `/device/v1` for devices, `/swagger` for generated OpenAPI docs, `/healthz` for liveness. |
+| **Dashboard** (`packages/dashboard`) | React + Rsbuild admin UI — orgs, apps, releases, channels, analytics. Served same-origin by the API in the Docker stack. |
+| **CLI** (`packages/cli`) | Interactive `flota` command — login, orgs, apps, releases, channels, tokens. |
+| **TypeScript SDK** (`@flota/sdk`, `packages/ts-sdk`) | Resolve, bundle fetch with integrity verification, Re.Pack `ScriptManager` glue, and analytics for React Native hosts. |
+| **Go SDK** (`flota-sdk`, `packages/go-sdk`) | The same device surface for Go programs — resolve, bundle fetch, analytics — with retries and caching built in. |
+
+## Architecture at a glance
+
+```
+                       ┌────────────────────────────────────────────┐
+                       │                 FLOTA API                  │
+  Dashboard ──/api/v1──┤  auth · orgs · apps · releases · channels  │
+  CLI ───────/api/v1──┤  analytics · environments · promote        │
+  Devices ─/device/v1──┤                                            │
+  RN host (TS/Go SDK) ─┘        │               │                  │
+                                ▼               ▼                  │
+                          ┌──────────┐   ┌────────────┐             │
+                          │ Postgres │   │   RustFS   │             │
+                          │ (SQL +   │   │ (S3 API —  │             │
+                          │ migrate) │   │  bundles)  │             │
+                          └──────────┘   └────────────┘             │
+```
+
+- **Postgres** holds all platform data. Versioned SQL migrations in `server/migrations`
+  are applied automatically on boot — there is no separate migration step.
+- **RustFS** (S3-compatible) stores release artifacts. The `flota` bucket is provisioned
+  automatically on boot. Browsers and CLIs upload release files with presigned PUTs
+  straight to the object store.
+- **The API** wires everything: cookie-session auth for humans, per-app-key auth for
+  devices, bearer tokens for automation.
+
+## Roles
+
+Orgs have `owner`, `admin`, and `member` roles. They are **display-only labels**:
+any authenticated member of an org can do everything within that org — publish releases,
+manage members, mint tokens, change roles. Membership is the access boundary; there is no
+separate admin approval step.
+
+## Where to go next
+
+- [Quickstart](/docs/quickstart) — one command gets the full stack running locally.
+- [First org, app, and release](/docs/first-steps) — bootstrap your own data.
+- [Tutorial](/docs/category/tutorial) — publish a release end-to-end via CLI and dashboard,
+  integrate the SDKs, and run a staged rollout.
+- [Demo](/docs/demo) — a guided walkthrough of the seeded demo data.

@@ -1,0 +1,97 @@
+---
+id: demo
+title: Demo walkthrough
+---
+
+# Demo walkthrough — the seeded stack
+
+This is a guided tour of a FLOTA stack loaded with demo data. It assumes the
+[Quickstart](/docs/quickstart) ran and the seed executed:
+
+```sh
+docker compose up -d
+pnpm seed
+```
+
+The seeder (`scripts/seed.mjs`) drives the public HTTP API only — the same
+endpoints the CLI and dashboard use — so what it creates is a realistic
+platform state, not fixtures. It is idempotent: run it again and it reports
+`already seeded` instead of duplicating.
+
+## What the seed created
+
+| Entity | Value | How it got there |
+|---|---|---|
+| User | `demo@flota.local` / `flota-demo-2026` | `POST /api/v1/auth/register` |
+| Org | **Demo Org** (`demo-org`), user is owner | `POST /api/v1/orgs` |
+| App | **Demo App** (`demo-app`), kind `host`, bundle id `com.flota.demo` | `POST /orgs/demo-org/apps` |
+| Channels | `staging`, `beta`, `production` (auto-provisioned with the app) + `canary` (custom) | app creation + `POST …/channels` |
+| Release | `1.0.0`, ios, jsc, **published** on `staging` | draft → presigned PUT upload → complete-upload → publish |
+
+The release's artifacts are a federation manifest (`mf-manifest.json`) and a
+container bundle (`demo.container.bundle`) — real bytes, uploaded through the
+real presigned-PUT path into RustFS.
+
+## Tour the dashboard
+
+Open http://localhost:8080 and sign in with the credentials above.
+
+1. **Org switcher** — `Demo Org` is the only org, and you are its owner.
+2. **Demo App page** — releases, channels, and devices for the seeded app.
+3. **Release 1.0.0** — status `published`, its two artifacts with sha256 and
+   size, the staging channel target. Promote it to beta and the lineage strip
+   appears.
+4. **Channel history** — the staging channel's event record: release assigned,
+   rollout changes.
+5. **Analytics** — after a device resolves (next section), events show up here.
+
+> **Screenshots:** capturing these requires a live stack. Docker was not
+> available in the environment that authored this page, so no product
+> screenshots are embedded — the steps above are written so you can verify
+> each one live on your own seeded stack.
+
+## Tour the CLI
+
+Sign in and point at the seeded org:
+
+```sh
+node packages/cli/dist/bin/flota.js login    # demo@flota.local / flota-demo-2026
+flota org switch demo-org
+flota app list
+flota releases list demo-app
+flota releases show <release-id>             # artifacts with sha256, size, kind
+flota channels list demo-app                 # staging, beta, production, canary
+```
+
+## Tour the device surface
+
+Mint a device key (rotates any previous one — fine for a demo):
+
+```sh
+flota app device-key demo-app
+```
+
+Then resolve like a device would:
+
+```sh
+curl -H "X-FloTA-App-Key: <device key>" \
+  "http://localhost:8080/device/v1/resolve?app=demo-app&channel=staging&platform=ios&runtime=jsc"
+```
+
+The response is the [resolve contract](/docs/reference/resolve-contract):
+a presigned `entry` URL for the manifest, the expected `integrity.sha256`,
+and the cache policy. Resolve `channel=production` instead and you get a
+**404 resolve miss** — the seeded release targets staging only. That contrast
+is the fastest way to understand what a channel is.
+
+## A five-minute exercise
+
+1. Resolve `staging` → 200 with the contract. Fetch the `entry` URL — it's a
+   presigned GET on RustFS.
+2. Promote the release: `flota releases promote <id> demo-app --to beta`.
+3. Resolve `beta` → now it answers; `staging` still answers too (the source
+   release row stays servable on its own channel).
+4. `flota channels rollout demo-app beta --percent 50` → half of resolves on
+   beta keep the previous servable release; the response carries
+   `rollout: { percentage: 50, in_cohort: … }`.
+5. Check the dashboard's channel history for beta — every step recorded.

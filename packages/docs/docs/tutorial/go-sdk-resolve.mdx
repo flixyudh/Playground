@@ -1,0 +1,170 @@
+---
+title: Resolve from a device with the Go SDK
+---
+
+# Resolve from a device with the Go SDK
+
+The Go SDK (`flota-sdk`, `packages/go-sdk`) is the device surface for Go
+programs: release resolution, bundle fetch with integrity verification, and
+idempotent analytics reporting. It mirrors the TypeScript SDK's behavior —
+including the offline fallback — and adds retry/backoff and a TTL resolve
+cache.
+
+## Install
+
+The SDK is its own Go module (Go 1.23+):
+
+```sh
+go get flota-sdk
+```
+
+## Build a client
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	sdk "flota-sdk"
+)
+
+func main() {
+	client, err := sdk.NewClient(sdk.ClientOptions{
+		BaseURL:   "http://localhost:8080", // empty = DefaultBaseURL
+		DeviceKey: "<device key>",          // X-FloTA-App-Key; or APIToken for server-side calls
+	})
+	if err != nil {
+		log.Fatalf("client: %v", err)
+	}
+}
+```
+
+- `DeviceKey` authenticates **device** calls (resolve, events, bundles) via the
+  `X-FloTA-App-Key` header.
+- `APIToken` authenticates **server-side** calls as a Bearer token.
+- Both may be set when a process acts as server and device; each call uses
+  whichever its endpoint requires.
+- Zero values fall back to sane defaults: 3 retries on 5xx/transport errors
+  with 250ms first backoff (doubling), a 30s HTTP timeout, and resolve caching
+  on.
+
+## Resolve
+
+```go
+res, err := client.Resolve(context.Background(), sdk.ResolveOptions{
+	App:         "my-host",   // required
+	Channel:     "production", // defaults to "production" server-side when empty
+	Platform:    "ios",       // "ios" | "android"
+	Runtime:     "hermes",    // "jsc" | "hermes"
+	HostVersion: "1.2.0",
+})
+if err != nil {
+	log.Fatalf("resolve: %v", err)
+}
+
+fmt.Printf("release %s on channel %s\n", res.Release, res.Channel)
+fmt.Printf("entry: %s\n", res.Entry)
+fmt.Printf("integrity sha256: %s\n", res.Integrity.SHA256)
+fmt.Printf("cache max-age: %ds\n", res.Cache.MaxAgeSec)
+```
+
+`Resolve` returns the pinned release contract — a valid MF-2 remote definition
+the host feeds into the federation runtime:
+
+| Field | Meaning |
+|---|---|
+| `entry` | presigned GET URL for the release's federation manifest |
+| `integrity.sha256` | expected digest of the bundle artifacts (hex-encoded) |
+| `cache.maxAgeSec` | device-side cache policy, server-controlled |
+| `rollout` | present only while a staged rollout is active: `percentage` and whether this device was `in_cohort` |
+
+Full shape: [the resolve contract](/docs/reference/resolve-contract).
+
+### Caching and offline fallback
+
+The client caches successful responses per resolve-options key:
+
+- **Fresh within TTL** — served from cache without a network call. Configure
+  with `ClientOptions.ResolveTTL`; a negative value disables caching.
+- **Network failure after the retry budget** — falls back to the **last-good
+  cached response** for that key regardless of age; with none, it surfaces
+  `*sdk.OfflineError`.
+- **API errors never mask** — a 401 (unknown key), 404 (resolve miss), or 409
+  (constraint) always propagates as `*sdk.APIError`, even when a cache entry
+  exists. The server's verdict is never replaced by a cache hit.
+
+```go
+res, err := client.Resolve(ctx, opts)
+var apiErr *sdk.APIError
+var offErr *sdk.OfflineError
+switch {
+case errors.As(err, &apiErr):
+	log.Fatalf("server rejected resolve: %v", apiErr) // 401/404/409
+case errors.As(err, &offErr):
+	log.Printf("offline, no cached resolve for %q", offErr.Key)
+case err != nil:
+	log.Fatalf("resolve: %v", err)
+}
+```
+
+## Fetch the bundle with integrity verification
+
+```go
+bundle, err := client.FetchBundle(ctx, res.Entry, res.Integrity.SHA256)
+if err != nil {
+	log.Fatalf("fetch: %v", err)
+}
+```
+
+`FetchBundle` downloads a stored object by URL and verifies its SHA-256 when a
+want-hash is given (hex-encoded, matching `integrity.sha256`). Verification
+failure aborts with `*sdk.IntegrityError` **before any byte reaches the
+caller**.
+
+## Report analytics events
+
+Events are batched and idempotent — the server deduplicates by client event
+UUID. Two ways to report:
+
+**Background batching** — a `Reporter` flushes on an interval (default 10s)
+with a max batch (default 50); empty IDs are minted on `Add`:
+
+```go
+reporter := sdk.NewReporter(client, sdk.ReporterOptions{})
+defer reporter.Close()
+
+reporter.Add(sdk.Event{Type: sdk.EventOpen})
+reporter.Add(sdk.Event{Type: sdk.EventDownload, ReleaseID: res.Release})
+```
+
+**Synchronous batch** — `Report` requires every event to carry an explicit ID
+(the server deduplicates on it, so replaying a batch can never double-count):
+
+```go
+ingest, err := client.Report(ctx, []sdk.Event{
+	{ID: "0d9f1c2e-…", Type: sdk.EventDownload, ReleaseID: res.Release},
+})
+if err != nil {
+	log.Fatalf("report: %v", err)
+}
+fmt.Printf("accepted %d, duplicates %d\n", ingest.Accepted, ingest.Duplicates)
+```
+
+Event types: `sdk.EventOpen`, `EventDownload`, `EventInstall`,
+`EventRollback`, `EventResolveMiss`.
+
+## A resolved miss is a 404, not a sentinel
+
+When no servable release matches, the server answers 404 and the SDK surfaces
+it as `*sdk.APIError` — there is no nil-response "miss" sentinel. The caller
+decides what a miss means (for example, record a `resolve_miss` analytics
+event and fall back to a locally bundled mini-app).
+
+## See also
+
+- [TS SDK in a Re.Pack host](/docs/tutorial/ts-sdk-host) — the same contract in TypeScript
+- [Resolve contract](/docs/reference/resolve-contract) — wire format and semantics
+- [Go SDK reference](/docs/reference/go-sdk) — full API surface

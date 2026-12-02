@@ -1,0 +1,134 @@
+---
+title: Publish a release via the CLI
+---
+
+# Publish a release via the CLI
+
+This page walks the release lifecycle entirely from the terminal: draft →
+artifact upload → complete → publish, then watch the release reach a terminal
+state. The equivalent browser flow is [publish via the dashboard](/docs/tutorial/publish-via-dashboard).
+
+## Setup
+
+Build the CLI (this also builds `@flota/sdk`, which the CLI imports) and sign
+in — or set `FLOTA_TOKEN` instead of signing in:
+
+```sh
+pnpm build
+node packages/cli/dist/bin/flota.js login    # or: flota login --token <token>
+flota whoami                                 # confirms the session and orgs
+```
+
+Everything below assumes an app exists with its default channels. If not:
+
+```sh
+flota org create "My Org"
+flota app register "My Host" --kind host --bundle-id com.example.host
+```
+
+## The lifecycle, and what each stage does
+
+A release is **immutable once published**; the lifecycle is:
+
+| Stage | Endpoint | What happens |
+|---|---|---|
+| 1. Draft | `POST /orgs/:slug/apps/:app/releases` | Creates a `draft` release row and **mints a presigned PUT URL per artifact**. |
+| 2. Upload | `PUT <upload_url>` (object store, not the API) | Bundle bytes go straight to RustFS; bundle bytes never pass through the Go API. |
+| 3. Complete | `POST /releases/:id/complete-upload` | Marks the release `uploaded`; the server validates every artifact landed. |
+| 4. Publish | `POST /releases/:id/publish` | Marks the release `published` and (for a channel-targeted release) makes it the servable release on that channel. Publish returns a size-budget [warning](/docs/guides/size-budgets) when the artifacts exceed the app's budget. |
+
+The `flota releases upload` command chains all four stages.
+
+## One-shot, scripted publish
+
+```sh
+flota releases upload my-host \
+  --release-version 1.0.0 \
+  --platform ios \
+  --runtime jsc \
+  --channel staging \
+  --files ./dist/mf-manifest.json,./dist/my-host.container.bundle \
+  --yes
+```
+
+- `--files` is a comma-separated artifact list; without it (and on a TTY) the
+  command runs interactively instead.
+- `--runtime` is `hermes` or `jsc`; `--platform` is `ios` or `android`;
+  `--channel` defaults to `production`.
+- `--yes` skips the `Publish 1.0.0?` confirmation — required for non-TTY use.
+- `--org <slug>` targets an org other than the CLI's current one.
+- Each stage prints `▸ <stage>` as it proceeds (suppressed with `--json`).
+
+The command computes each file's SHA-256 locally and reports it, and infers
+each artifact kind from the filename: anything ending `mf-manifest.json` or
+`manifest.json` is a `manifest`, `.container`/`.bundle` a `container`,
+`.chunk` a `chunk`, and anything else an `asset`. Missing files fail fast
+before any draft is created. With `--json` the full release JSON comes back,
+including per-artifact `upload_url` and `s3_key`.
+
+## Step-by-step (when you need control)
+
+### 1. Create the draft
+
+```sh
+flota releases upload my-host --release-version 1.1.0 --platform android \
+  --runtime hermes --channel beta --files ./dist/mf-manifest.json,./dist/host.container.bundle
+```
+
+Note the release id from the output — every later command addresses it.
+
+### 2. Inspect the draft
+
+```sh
+flota releases show <id>      # release with artifacts: sha256, size, kind
+flota releases list my-host   # all releases, newest first
+flota releases list my-host --env beta   # filter by environment channel
+```
+
+### 3. Publish
+
+```sh
+flota releases publish <id>
+```
+
+### 4. Watch until terminal
+
+A release reaches a terminal state — `published`, `superseded`, `rolled_back`,
+or `deleted` — as later actions land on the channel. `watch` polls until then:
+
+```sh
+flota releases watch <id>                          # default: 2s interval, 5m timeout
+flota releases watch <id> --interval 1000 --timeout 60000
+```
+
+### 5. Compare releases
+
+```sh
+flota releases diff <idA> <idB>   # added/removed files, size delta, changed sha256
+```
+
+## Rollback
+
+Rollback re-points the channel at the previous servable release — the bad
+release row itself stays in history:
+
+```sh
+flota releases rollback <id>       # asks for confirmation; --yes skips
+```
+
+## What a device sees
+
+Once published, devices resolving that channel get the new release on their
+next resolve (within the resolve [cache policy](/docs/reference/resolve-contract)).
+Verify immediately with the raw device call:
+
+```sh
+curl -H "X-FloTA-App-Key: $KEY" \
+  "http://localhost:8080/device/v1/resolve?app=my-host&channel=staging&platform=ios&runtime=jsc"
+```
+
+## See also
+
+- [Publish via the dashboard](/docs/tutorial/publish-via-dashboard) — same lifecycle in the browser
+- [Staged rollouts and promote](/docs/tutorial/staged-rollout-and-promote) — graduated rollout
+- [CLI reference](/docs/reference/cli) — every command and flag

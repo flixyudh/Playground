@@ -1,0 +1,84 @@
+---
+title: Go SDK
+---
+
+# Go SDK — `flota-sdk`
+
+The Go SDK (`packages/go-sdk`, its own Go 1.23 module) is the device surface
+for Go programs: release resolution with retry/backoff and a TTL cache, bundle
+fetch with integrity verification, and idempotent analytics — including a
+background `Reporter`.
+
+## Install
+
+```sh
+go get flota-sdk
+```
+
+## `Client`
+
+```go
+client, err := sdk.NewClient(sdk.ClientOptions{
+    BaseURL:   "http://localhost:8080", // empty = DefaultBaseURL
+    DeviceKey: "<device key>",          // X-FloTA-App-Key for device calls
+    APIToken:  "<api token>",           // Bearer for server-side calls
+})
+```
+
+Zero values fall back to defaults: 3 retries on 5xx/transport errors with
+250ms doubling backoff, a 30s HTTP timeout, resolve caching on.
+
+Core methods:
+
+| Method | Purpose |
+|---|---|
+| `Resolve(ctx, ResolveOptions)` | resolve a release — `App` required; `Channel` defaults server-side to `production`; `Platform` `ios`/`android`; `Runtime` `jsc`/`hermes`; optional `HostVersion` |
+| `FetchBundle(ctx, url, wantSha256Hex)` | download a stored object, SHA-256 verified |
+| `Report(ctx, []Event)` | synchronous ingest; every event must carry an explicit `ID` |
+| `NewReporter(client, ReporterOptions)` | background batching reporter |
+| `Close()` / `Reporter.Close()` | release resources |
+
+### Resolve semantics
+
+- Responses are cached per resolve-options key (`ResolveTTL` configures
+  freshness; a negative value disables caching).
+- Network failure after the retry budget falls back to the **last-good cached
+  response** regardless of age; with no cache, `*sdk.OfflineError` is
+  returned.
+- API errors (`*sdk.APIError` — 401 unknown key, 404 resolve miss, 409
+  constraint) always propagate, cache or not.
+- A resolve miss is a **404**, not a nil-response sentinel — callers decide
+  what a miss means.
+
+### Types
+
+| Type | Fields (JSON) |
+|---|---|
+| `ResolveResponse` | `app`, `release`, `channel`, `entry`, `integrity` (`sha256`), `cache` (`maxAgeSec`), optional `rollout` (`percentage`, `in_cohort`) |
+| `Event` | `id`, `type`, `device_id`, `release_id`, `platform`, `app_version`, `occurred_at`, `payload` |
+| `IngestResponse` | `accepted`, `duplicates` |
+| `BudgetWarning` | `code`, `budget_bytes`, `actual_bytes`, `previous_bytes` |
+
+Event type constants: `EventOpen`, `EventDownload`, `EventInstall`,
+`EventRollback`, `EventResolveMiss`.
+
+### Analytics — two modes
+
+**Background** (`Reporter`): flushes every `DefaultFlushInterval` (10s) or
+`DefaultMaxBatch` (50) events; empty IDs are minted UUIDv4 on `Add`; failed
+flushes requeue (drops are logged, never silent):
+
+```go
+reporter := sdk.NewReporter(client, sdk.ReporterOptions{})
+defer reporter.Close()
+reporter.Add(sdk.Event{Type: sdk.EventOpen})
+```
+
+**Synchronous** (`Report`): returns the `IngestResponse` receipt; IDs are
+required because the server deduplicates on them.
+
+## See also
+
+- [Resolve from a device](/docs/tutorial/go-sdk-resolve) — the tutorial with a complete program
+- [Resolve contract](/docs/reference/resolve-contract)
+- [TypeScript SDK](/docs/reference/ts-sdk) — the same contract for JS hosts
