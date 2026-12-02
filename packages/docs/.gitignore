@@ -1,0 +1,9 @@
+# Dependencies
+node_modules/
+
+# Docusaurus build output and generated cache
+build/
+.docusaurus/
+
+# Environment
+.env*

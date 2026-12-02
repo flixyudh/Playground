@@ -11,6 +11,7 @@ Surfaces:
 | **TypeScript SDK** (`packages/ts-sdk`) | `@flota/sdk` — resolve + bundle fetch + analytics for React Native hosts |
 | **Go SDK** (`packages/go-sdk`) | `flota-sdk` — the same client surface for Go-based hosts |
 | **CLI** (`packages/cli`) | Interactive `flota` command — orgs, apps, releases, channels, tokens |
+| **Docs** (`packages/docs`) | Docusaurus documentation site — getting started, tutorial, guides, full reference (`pnpm --filter docs build`) |
 
 ## Architecture
 
@@ -54,6 +55,15 @@ Surfaces:
 ├── docker-compose.yml    full local stack
 ├── Dockerfile            multi-stage build (dashboard → API image)
 └── package.json          pnpm workspace front door + go:* scripts
+```
+
+## Documentation
+
+The full documentation site (getting started, end-to-end tutorial, demo walkthrough, guides, and API/SDK/CLI reference) lives in [`packages/docs`](packages/docs) — a Docusaurus 3 site with local search. Build and preview it:
+
+```sh
+pnpm --filter docs build
+pnpm --filter docs serve   # serves the built site
 ```
 
 ## Prerequisites

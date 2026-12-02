@@ -1,0 +1,59 @@
+:root {
+  --ifm-color-primary: #2563eb;
+  --ifm-color-primary-dark: #1e56d0;
+  --ifm-color-primary-darker: #1c51c4;
+  --ifm-color-primary-darkest: #1743a2;
+  --ifm-color-primary-light: #3b74f0;
+  --ifm-color-primary-lighter: #477ef2;
+  --ifm-color-primary-lightest: #6d9af6;
+  --ifm-font-family-base: system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --ifm-code-font-size: 92%;
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #6d9af6;
+  --ifm-color-primary-dark: #4d80f3;
+  --ifm-color-primary-darker: #3d74f2;
+  --ifm-color-primary-darkest: #1a53d8;
+  --ifm-color-primary-light: #8db1f8;
+  --ifm-color-primary-lighter: #9dbef9;
+  --ifm-color-primary-lightest: #c4d5fb;
+}
+
+.hero--primary {
+  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 60%, #3b82f6 100%);
+}
+
+.hero .button--secondary.button--outline {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.hero .button--secondary.button--outline:hover {
+  border-color: #fff;
+  color: #fff;
+}
+
+.featureRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: stretch;
+}
+
+.featureCard {
+  flex: 1 1 280px;
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 0;
+}
+
+[data-theme='dark'] .featureCard {
+  border-color: var(--ifm-color-emphasis-300);
+}
+
+.featureCard h3 {
+  margin-top: 0;
+}

@@ -1,0 +1,85 @@
+---
+title: API tokens
+---
+
+# API tokens
+
+An **API token** is an org-scoped bearer credential for server-side
+automation: CI pipelines, scripts, service accounts. It authenticates to
+`/api/v1` as `Authorization: Bearer <token>` instead of a browser session
+cookie.
+
+## Creating one
+
+```sh
+flota token create ci-release-bot
+```
+
+The plaintext token is **shown exactly once** at creation — store it in your
+secret manager immediately. Re-minting means revoking the old and creating a
+new one.
+
+Dashboard: the org's API-tokens view mints and revokes tokens too.
+
+## Using one
+
+Anywhere a session would be used:
+
+```sh
+# CLI — token login persists the token as your credential
+flota login --token <token>
+
+# CLI — or per-invocation, no login at all (wins over stored credentials)
+FLOTA_TOKEN=<token> flota releases list my-host --json
+```
+
+```ts
+// TS SDK — bearer auth instead of cookie session
+import { FlotaClient } from '@flota/sdk';
+
+const client = new FlotaClient({
+  baseUrl: 'http://localhost:8080',
+  auth: { kind: 'bearer', token: process.env.FLOTA_TOKEN! },
+});
+
+const apps = await client.listApps('demo-org');
+```
+
+```go
+// Go SDK — server-side (Bearer), not device auth
+client, _ := sdk.NewClient(sdk.ClientOptions{
+    BaseURL:  "http://localhost:8080",
+    APIToken: os.Getenv("FLOTA_TOKEN"),
+})
+```
+
+The CLI's precedence, per invocation: `FLOTA_TOKEN` env → stored API token →
+stored session token (see `packages/cli/src/context.ts`).
+
+## Scope and lifecycle
+
+- A token belongs to **one org** and acts as an org member — it can do
+  everything within that org (roles are display-only; membership is the
+  boundary).
+- Tokens are listed and revoked, never read back:
+
+  ```sh
+  flota token list          # id, name, created/last-used metadata
+  flota token revoke <id>
+  ```
+
+- Revocation is immediate: the next request with the token gets 401.
+- A CI setup looks like: create `ci-release-bot` in the org → store the
+  plaintext as a CI secret → `FLOTA_TOKEN` in the pipeline → scripted publish:
+
+  ```sh
+  FLOTA_TOKEN=$FLOTA_TOKEN flota releases upload my-host \
+    --release-version "$VERSION" --platform ios --runtime jsc \
+    --channel staging --files ./dist/mf-manifest.json,./dist/host.container.bundle \
+    --yes --json
+  ```
+
+:::caution Tokens are credentials
+A leaked token is full org access. Revoke and rotate it the moment it might
+have leaked — minting a new one is a one-command operation.
+:::

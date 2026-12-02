@@ -1,0 +1,138 @@
+---
+title: Staged rollout and promote
+---
+
+# Staged rollout and promote
+
+This walkthrough takes a release from "published to staging" to "live in
+production, gradually" — the graduated path every serious release should take.
+
+Background reading: [Channels and environments](/docs/guides/channels-and-environments)
+and [Staged rollouts](/docs/guides/staged-rollouts).
+
+## The setup
+
+Start from a published release on `staging` (e.g. the CLI or dashboard publish
+walkthrough produced one), or seed one with `pnpm seed`. Confirm the starting
+state:
+
+```sh
+flota releases list my-host --env staging
+flota channels list my-host
+```
+
+An app created through FLOTA has `staging`, `beta`, and `production`
+channels; custom channels (a `canary`, say) can be added, but the promotion
+ladder itself is fixed:
+
+```
+staging  ──promote──▶  beta  ──promote──▶  production
+```
+
+Promotion is **forward-only**: same-environment promotes are a no-op error and
+backward promotes are refused — `rollback` is the backward path. Both the SDKs
+(`canPromoteTo`) and the server (`CanPromote`) enforce the same rule.
+
+## Step 1 — Promote staging → beta
+
+```sh
+flota releases promote <release-id> my-host --to beta
+```
+
+What actually happens: promote creates a **new release row in the target
+channel sharing the source artifacts** — no bytes are re-uploaded, and the new
+row records `promoted_from_release_id`, which is the lineage the dashboard
+renders. The target channel becomes the servable channel for that release.
+
+`--to` is required; the app argument is required too
+(`flota releases promote <id> <app> --to <env>`). The dashboard does the same
+thing from the release detail view.
+
+## Step 2 — Verify the beta release
+
+```sh
+flota releases show <new-release-id>     # artifacts shared with the source
+flota releases list my-host --env beta   # the promoted release, servable on beta
+```
+
+Beta has no rollout gating yet, so every device resolving `channel=beta`
+gets it.
+
+## Step 3 — Stage the production rollout
+
+Promote to production, but don't release it to everyone at once. Publish to
+production at a low percentage with `channels rollout`:
+
+```sh
+flota releases promote <release-id> my-host --to production
+flota channels rollout my-host production --percent 10
+```
+
+From this moment the production channel is in a **staged rollout**:
+
+- The server **buckets devices** — a device resolving production either lands
+  in the cohort (gets the new release) or the fallback (gets the previous
+  servable release). Bucketing is device-stable: the same device stays in the
+  same cohort across resolves, so users don't flip-flop between versions.
+- Cohort membership is decided **server-side** — the SDKs never decide cohorts
+  client-side. The resolve response carries a `rollout` object only while a
+  rollout is active (`percentage` < 100), telling the device whether it was
+  `in_cohort`.
+
+The dashboard exposes the same control on the channel: set the rollout
+percentage with a slider, 0–100.
+
+## Step 4 — Watch the cohort
+
+Analytics tell you how the cohort is doing. The resolve/download/install
+events devices report aggregate into per-app analytics:
+
+```sh
+flota analytics <metric> my-host   # e.g. resolve, download, install
+```
+
+Or read them in the dashboard's analytics panel for the app. With the TS SDK
+integrated, `resolve_miss` events flow back automatically when a device fails
+to resolve.
+
+## Step 5 — Widen or roll back
+
+Healthy cohort? Widen the gate:
+
+```sh
+flota channels rollout my-host production --percent 50
+flota channels rollout my-host production --percent 100   # rollout complete
+```
+
+At 100% the rollout ends and the `rollout` object disappears from resolve
+responses.
+
+Something wrong? Two options, pick by blast radius:
+
+```sh
+flota channels rollout my-host production --percent 0
+# OR — re-point the channel at the previous servable release entirely:
+flota releases rollback <release-id> --yes
+```
+
+`rollback` re-points the channel **immediately** — the bad release row stays
+in history, marked `rolled_back` in the release list.
+
+## Step 6 — Follow the lineage
+
+The promoted releases keep their origin forever:
+
+```sh
+flota releases show <production-release-id>
+```
+
+The dashboard renders the promote lineage strip and channel history drawer —
+the full event record of what happened to each channel, when (PR history:
+channel target events). Use it to answer "how did production get to this
+version?"
+
+## See also
+
+- [Staged rollouts guide](/docs/guides/staged-rollouts) — mechanics and edge cases
+- [Channels and environments](/docs/guides/channels-and-environments) — the ladder and custom channels
+- [CLI reference](/docs/reference/cli) — every rollout command flag

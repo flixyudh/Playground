@@ -1,0 +1,74 @@
+---
+title: Configuration and environment variables
+---
+
+# Configuration and environment variables
+
+Every server setting is an environment variable with a local-dev default —
+the server boots zero-config against the Compose stack. Copy
+`.env.example` (shipped at the repo root) to `.env` and edit; the values
+below are the complete audited set.
+
+## Database
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `FLOTA_DATABASE_URL` | `postgres://flota:flota@localhost:5432/flota?sslmode=disable` | Postgres DSN; migrations run automatically on boot against it |
+| `FLOTA_MIGRATIONS_DIR` | `server/migrations` | golang-migrate source dir (**relative to the process working directory** — run from the repo root, or set an absolute path) |
+
+## HTTP
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `FLOTA_ADDR` | `:8080` | HTTP listen address |
+| `FLOTA_BASE_URL` | `http://localhost:8080` | absolute base URL for emailed links and cookie scoping |
+| `FLOTA_COOKIE_SECURE` | `false` | `Secure` flag on session cookies — set `true` behind TLS |
+| `FLOTA_SESSION_DAYS` | `30` | session/refresh TTL in days |
+| `FLOTA_DASHBOARD_DIR` | unset | when set to a directory of built dashboard files, the server serves that SPA (with `index.html` fallback) — leave unset for the dev-proxy workflow |
+
+## Object storage (RustFS / S3)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `FLOTA_S3_ENDPOINT` | `http://localhost:9000` | RustFS S3 API endpoint |
+| `FLOTA_S3_ACCESS_KEY` | `flota-dev` | must match the RustFS service credentials |
+| `FLOTA_S3_SECRET_KEY` | `flota-dev-secret` | must match the RustFS service credentials |
+| `FLOTA_S3_BUCKET` | `flota` | bucket for bundle bytes; **created idempotently at boot if missing** — and a dead endpoint fails the boot loudly |
+
+## Auth
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `FLOTA_JWT_SECRET` | `dev-only-secret-change-me` | session JWT signing — **change for anything non-local** |
+| `FLOTA_RESOLVE_CACHE_SEC` | `60` | server-side resolve cache max-age (the device contract's `cache.maxAgeSec`) |
+
+## Mail (SMTP)
+
+With `FLOTA_SMTP_HOST` empty the mailer uses the **log transport** — every
+email (verification, password reset, invitations) prints to the server log,
+including the action links. That is the intended local-development mode.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `FLOTA_SMTP_HOST` | *(empty)* | SMTP host; empty selects the log transport |
+| `FLOTA_SMTP_PORT` | `587` | SMTP port |
+| `FLOTA_SMTP_USER` | *(empty)* | SMTP username |
+| `FLOTA_SMTP_PASSWORD` | *(empty)* | SMTP password |
+| `FLOTA_SMTP_FROM` | *(empty)* | from-address |
+
+## Precedence and tooling notes
+
+- The values are read at process start by `server/cmd/flota/main.go` and
+  `server/internal/api/config.go`; there is no config file and no hot reload.
+- Go tasks run through pnpm scripts from the repo root (PR #20 removed the
+  Makefile): `pnpm go:run` (server), `pnpm go:check` (build + vet + test +
+  swagger regen), `pnpm go:swag` (regenerate `server/docs`).
+- Dashboard-only build variable: `PUBLIC_API_BASE_URL` overrides the API base
+  the dashboard bundle talks to (default: same-origin `/api/v1`).
+- CLI: `FLOTA_TOKEN` (bearer per invocation) and `FLOTA_CONFIG_DIR`
+  (config location) — see the [CLI reference](/docs/reference/cli).
+
+## See also
+
+- [Quickstart](/docs/quickstart) — the zero-config path
+- [Self-hosting behind Caddy](/docs/guides/self-hosting-caddy) — the production values of these variables

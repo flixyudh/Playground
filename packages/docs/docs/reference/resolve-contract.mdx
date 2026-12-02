@@ -1,0 +1,98 @@
+---
+title: The resolve contract
+---
+
+# The resolve contract
+
+Every device — a React Native host, a Go daemon, a curl in a smoke test —
+learns what to run through one endpoint:
+
+```
+GET /device/v1/resolve?app=<slug>&channel=<name>&platform=ios|android&runtime=jsc|hermes
+Header: X-FloTA-App-Key: <device key>
+```
+
+A **200** answers with a JSON contract; a **404** is a *resolve miss* (no
+servable release matches); a **401** means the key is unknown or the app does
+not match it.
+
+## The response
+
+```json
+{
+  "app": "my-host",
+  "release": "8f3e1a2b-…",
+  "channel": "production",
+  "entry": "https://rustfs:9000/flota/…/mf-manifest.json?X-Amz-Signature=…",
+  "integrity": { "sha256": "3f5a9c…" },
+  "cache": { "maxAgeSec": 60 },
+  "rollout": { "percentage": 10, "in_cohort": true }
+}
+```
+
+### `entry`
+
+A **presigned GET URL** for the release's federation manifest (the
+`mf-manifest.json` artifact). It is a valid MF-2 remote definition: a host
+feeds it into the federation runtime as-is. The signature expires with the
+presign policy, so devices should fetch promptly — do not persist the entry
+URL itself, persist the contract and re-resolve.
+
+### `integrity.sha256`
+
+The hex-encoded SHA-256 the fetched artifact must match. The SDKs verify
+**before** handing bytes to the caller (`IntegrityMismatchError` /
+`*sdk.IntegrityError` on mismatch). Skip verification only if you verify the
+bytes another way — the field exists so a tampered or truncated download
+fails loudly instead of loading.
+
+### `cache.maxAgeSec`
+
+The server-controlled device cache policy — how long the resolve response may
+be reused without re-resolving. Server default: 60s
+(`FLOTA_RESOLVE_CACHE_SEC`). SDK-side TTLs (the Go client's `ResolveTTL`,
+default 5m) govern how the *client* treats its own cache; the response's
+`maxAgeSec` is the server's word on staleness, and devices should respect it.
+
+### `rollout` (optional)
+
+Present **only while a staged rollout is active** (`percentage` < 100):
+
+| Field | Meaning |
+|---|---|
+| `percentage` | the channel's rollout width, 1–99 |
+| `in_cohort` | whether this device resolves the target release (`true`) or the previous servable release (`false`) |
+
+Absent at 100% and 0% — no gating, plain servable-release resolve.
+
+## Semantics that hold everywhere
+
+1. **A miss is a 404, not an empty 200.** There is no sentinel response —
+   clients branch on the status code and decide what a miss means (record
+   `resolve_miss`, fall back to a bundled mini-app).
+2. **Server verdicts are never cached away.** 401/404/409 propagate to the
+   caller even when a cached response exists; only *network failures* fall
+   back to the last-good cache.
+3. **Cohort membership is stable per device.** A device stays in the same
+   cohort at a fixed percentage; flipping versions between launches does not
+   happen.
+4. **The channel decides.** The response reflects what the channel points at
+   *now* — promote/rollback/rollout change resolves server-side with no
+   device-side release knowledge.
+
+## Exercising it by hand
+
+```sh
+curl -H "X-FloTA-App-Key: $KEY" \
+  "http://localhost:8080/device/v1/resolve?app=demo-app&channel=staging&platform=ios&runtime=jsc"
+```
+
+Pair it with the other device endpoints:
+`POST /device/v1/events` (analytics ingest, idempotent by client event id)
+and `GET /device/v1/bundles/*key` (fetch a stored bundle by object key).
+
+## See also
+
+- [Staged rollouts](/docs/guides/staged-rollouts) — the rollout object in operation
+- [TS SDK reference](/docs/reference/ts-sdk) / [Go SDK reference](/docs/reference/go-sdk) — clients that implement this contract
+- [Configuration](/docs/reference/configuration) — `FLOTA_RESOLVE_CACHE_SEC` and friends

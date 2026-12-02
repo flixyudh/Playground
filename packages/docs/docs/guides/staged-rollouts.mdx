@@ -1,0 +1,82 @@
+---
+title: Staged rollouts
+---
+
+# Staged rollouts
+
+A **staged rollout** publishes a release to a percentage of a channel's
+devices, widening gradually as confidence grows. FLOTA implements it as a
+channel property: a rollout percentage from 0 to 100, with the server deciding
+per device whether it sees the new release or the previous servable release.
+
+## Setting a rollout
+
+CLI:
+
+```sh
+flota channels rollout my-host production --percent 10
+```
+
+- `--percent` is an integer 0–100 (default 100 — no staging).
+- `--org <slug>` targets an org other than the current one.
+- `--json` for machine-readable output.
+
+Dashboard: the channel's rollout slider, 0–100. TS SDK:
+`client.updateChannelRollout(org, app, channel, percentage)`.
+
+## What a device sees
+
+While a channel's rollout is active (`percentage` < 100), every resolve
+response carries a `rollout` object:
+
+```json
+{
+  "app": "my-host",
+  "release": "9d2f…",
+  "channel": "production",
+  "entry": "https://…/mf-manifest.json?X-Amz-…",
+  "integrity": { "sha256": "3f5a…" },
+  "cache": { "maxAgeSec": 60 },
+  "rollout": { "percentage": 10, "in_cohort": true }
+}
+```
+
+- **In cohort** (`in_cohort: true`): the device resolves the rollout's target
+  release — the channel's new servable release.
+- **Fallback** (`in_cohort: false`): the device resolves the **previous
+  servable release** for the channel — what it would have seen without the
+  rollout.
+- At 100% (or 0%) the rollout is not active and the `rollout` field is absent.
+
+## Cohort stability
+
+Bucketing is **device-stable**: the same device lands in the same cohort on
+every resolve, so a user never flip-flops between bundle versions between app
+launches. The decision is made **server-side** — the SDKs never decide cohorts
+client-side, they only surface the verdict in the `rollout` object. Change the
+percentage and devices may cross the cohort boundary, but within a fixed
+percentage the assignment does not drift.
+
+## Operating a rollout
+
+The full walkthrough — promote, stage, watch analytics, widen or roll back —
+is the [staged rollout and promote tutorial](/docs/tutorial/staged-rollout-and-promote).
+The short version:
+
+1. Promote the release into the channel (or assign it).
+2. `flota channels rollout <app> <channel> --percent 10`.
+3. Watch per-app analytics (`flota analytics <metric> <app>` or the dashboard).
+4. Widen: `--percent 50`, then `--percent 100`. Or abort: `--percent 0`, or
+   `flota releases rollback <id> --yes` to re-point the channel at the
+   previous release entirely.
+
+Every rollout change is a channel target event — visible in the channel
+history (see [Channels and environments](/docs/guides/channels-and-environments#channel-history)).
+
+## Analytics during a rollout
+
+Devices report `open`, `download`, and `install` events per release (the TS
+and Go SDKs automate this). During a rollout, aggregate by release to compare
+the target release against the fallback: resolve, download, and install counts
+per release, per platform, per version — via `GET /orgs/:slug/apps/:app/analytics`
+or the dashboard's analytics panel.
