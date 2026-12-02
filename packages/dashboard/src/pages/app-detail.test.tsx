@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -269,6 +269,49 @@ describe('Release detail panel', () => {
     renderPanel('beta');
     await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
     expect(await screen.findByTestId('detail-provenance')).toHaveTextContent('Promoted from 1.0.0');
+  });
+
+  it('renders the full multi-hop lineage strip in promotion order with environment badges', async () => {
+    const staging = release('r1', 'superseded', '1.0.0', { channel: 'staging', createdAt: '2026-11-28T00:00:00Z' });
+    const beta = release('r2', 'superseded', '1.0.0', { channel: 'beta', promotedFrom: 'r1', createdAt: '2026-11-29T00:00:00Z' });
+    const production = release('r3', 'published', '1.0.0', { channel: 'production', promotedFrom: 'r2', createdAt: '2026-11-30T00:00:00Z' });
+    vi.mocked(releaseService.list).mockResolvedValue([staging, beta, production]);
+    vi.mocked(releaseService.get).mockResolvedValue(detail(production, [10]));
+
+    renderPanel('production');
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+
+    const strip = await screen.findByTestId('lineage-strip');
+    const hops = within(strip).getAllByRole('listitem');
+    expect(hops).toHaveLength(3);
+    expect(hops[0]!).toHaveTextContent('1.0.0');
+    expect(hops[0]!).toHaveTextContent('staging');
+    expect(hops[1]!).toHaveTextContent('beta');
+    expect(hops[2]!).toHaveTextContent('production');
+    expect(within(strip).queryByTestId('lineage-truncated')).toBeNull();
+  });
+
+  it('hides the lineage strip for releases with no provenance', async () => {
+    vi.mocked(releaseService.list).mockResolvedValue([current]);
+    vi.mocked(releaseService.get).mockResolvedValue(detail(current, [10]));
+
+    renderPanel('production');
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    expect(await screen.findByText('file0.bundle')).toBeVisible();
+    expect(screen.queryByTestId('lineage-strip')).toBeNull();
+  });
+
+  it('notes the chain as truncated when the promoted-from release is missing', async () => {
+    const orphan = release('r9', 'published', '2.0.0', { channel: 'production', promotedFrom: 'r-gone' });
+    vi.mocked(releaseService.list).mockResolvedValue([orphan]);
+    vi.mocked(releaseService.get).mockResolvedValue(detail(orphan, [10]));
+
+    renderPanel('production');
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+
+    const strip = await screen.findByTestId('lineage-strip');
+    expect(within(strip).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(strip).getByTestId('lineage-truncated')).toBeVisible();
   });
 });
 

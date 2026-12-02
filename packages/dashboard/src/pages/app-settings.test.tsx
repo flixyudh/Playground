@@ -5,15 +5,19 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppSettingsPanel, buildChannelRows, filterChannelRows, sortChannelRows } from './app-settings';
 import { appService } from '../api/services/apps';
+import { channelService } from '../api/services/channels';
 import { releaseService } from '../api/services/releases';
 import { useAuthStore } from '../stores/auth';
-import type { App, Channel, OrgMembership, Release, User } from '../api/types';
+import type { App, Channel, ChannelTargetEvent, OrgMembership, Release, User } from '../api/types';
 
 vi.mock('../api/services/apps', () => ({
   appService: { get: vi.fn(), listChannels: vi.fn(), mintDeviceKey: vi.fn(), createChannel: vi.fn(), delete: vi.fn(), updateChannelRollout: vi.fn(), update: vi.fn() },
 }));
 vi.mock('../api/services/releases', () => ({
   releaseService: { list: vi.fn() },
+}));
+vi.mock('../api/services/channels', () => ({
+  channelService: { history: vi.fn() },
 }));
 
 function releaseFixture(id: string, version: string, createdAt = '2026-12-01T00:00:00Z'): Release {
@@ -238,5 +242,103 @@ describe('AppSettingsPanel size budget', () => {
 
     expect(await screen.findByText(/No budget set\./)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+  });
+});
+
+describe('ChannelHistoryDrawer', () => {
+  const event = (id: string, eventType: ChannelTargetEvent['event_type'], version: string, createdAt: string): ChannelTargetEvent => ({
+    id,
+    event_type: eventType,
+    release_id: `rel-${id}`,
+    release_version: version,
+    actor_id: 'u1',
+    actor_name: 'Dev',
+    actor_email: 'dev@flota.test',
+    payload: { to_release_id: `rel-${id}`, to_version: version },
+    created_at: createdAt,
+  });
+
+  it('renders events newest first with type, version, who, and when', async () => {
+    vi.mocked(channelService.history).mockResolvedValue([
+      event('e3', 'promoted', '1.1.0', '2026-12-02T08:00:00Z'),
+      event('e2', 'published', '1.1.0', '2026-12-01T08:00:00Z'),
+      event('e1', 'targeted', '1.0.0', '2026-11-30T08:00:00Z'),
+    ]);
+
+    renderPanel();
+    await userEvent.click(await screen.findByTestId('channel-history-production'));
+
+    const drawer = await screen.findByTestId('channel-history-list');
+    const rows = within(drawer).getAllByTestId('channel-history-event');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]!).toHaveTextContent('promoted');
+    expect(rows[0]!).toHaveTextContent('1.1.0');
+    expect(rows[0]!).toHaveTextContent('Dev');
+    expect(rows[2]!).toHaveTextContent('targeted');
+    expect(rows[0]!).toHaveTextContent('2026-12-02 08:00');
+  });
+
+  it('renders each event kind with its actor, including rolled_back', async () => {
+    vi.mocked(channelService.history).mockResolvedValue([
+      event('e1', 'rolled_back', '0.9.0', '2026-12-01T08:00:00Z'),
+    ]);
+
+    renderPanel();
+    await userEvent.click(await screen.findByTestId('channel-history-production'));
+
+    const drawer = await screen.findByTestId('channel-history-list');
+    expect(within(drawer).getByTestId('channel-history-event')).toHaveTextContent('rolled back');
+  });
+
+  it('shows the no-recorded-history empty state when the endpoint returns []', async () => {
+    vi.mocked(channelService.history).mockResolvedValue([]);
+
+    renderPanel();
+    await userEvent.click(await screen.findByTestId('channel-history-production'));
+
+    expect(await screen.findByText('No recorded history')).toBeVisible();
+    expect(screen.queryByTestId('channel-history-list')).toBeNull();
+  });
+
+  it('shows a loading spinner while fetching, then the list', async () => {
+    let resolveHistory: (events: ChannelTargetEvent[]) => void = () => {};
+    vi.mocked(channelService.history).mockImplementation(
+      () => new Promise((resolve) => { resolveHistory = resolve; }),
+    );
+
+    renderPanel();
+    await userEvent.click(await screen.findByTestId('channel-history-production'));
+    expect(screen.getByRole('status')).toBeVisible();
+
+    resolveHistory([event('e1', 'published', '1.0.0', '2026-12-01T08:00:00Z')]);
+    expect(await screen.findByTestId('channel-history-list')).toBeVisible();
+  });
+
+  it('shows an error alert with retry when the endpoint fails', async () => {
+    vi.mocked(channelService.history).mockRejectedValue(new Error('network down'));
+
+    renderPanel();
+    await userEvent.click(await screen.findByTestId('channel-history-production'));
+
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByTestId('channel-history-list')).toBeNull();
+
+    vi.mocked(channelService.history).mockResolvedValue([event('e1', 'published', '1.0.0', '2026-12-01T08:00:00Z')]);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByTestId('channel-history-list')).toBeVisible();
+  });
+
+  it('fetches with the channels-family query key convention for the row channel', async () => {
+    vi.mocked(appService.listChannels).mockResolvedValue([
+      channelFixture('ch1', 'production', 'r1'),
+      channelFixture('ch2', 'beta', null),
+    ]);
+    vi.mocked(channelService.history).mockResolvedValue([]);
+
+    renderPanel();
+    await userEvent.click(await screen.findByTestId('channel-history-beta'));
+    await screen.findByText('No recorded history');
+
+    expect(channelService.history).toHaveBeenCalledWith('acme', 'checkout', 'beta');
   });
 });
