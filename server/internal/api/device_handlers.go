@@ -15,7 +15,9 @@ import (
 
 // ResolveResponse is the wire contract every device depends on — a valid
 // MF-2 remote definition the SDK feeds straight into the federation runtime.
-// The JSON shape is pinned by contract tests.
+// The JSON shape is pinned by contract tests. Rollout is present only while
+// a staged rollout is active on the channel (< 100%); at the 100% default
+// the response is byte-identical to the pre-rollout contract.
 type ResolveResponse struct {
 	App       string           `json:"app"`
 	Release   string           `json:"release"`
@@ -23,6 +25,16 @@ type ResolveResponse struct {
 	Entry     string           `json:"entry"`
 	Integrity ResolveIntegrity `json:"integrity"`
 	Cache     ResolveCache     `json:"cache"`
+	Rollout   *ResolveRollout  `json:"rollout,omitempty"`
+}
+
+// ResolveRollout surfaces the channel's staged-rollout state read-only: the
+// percentage the server is enforcing and whether THIS device is in the
+// cohort (it resolved the target, not the fallback). The server decides —
+// SDKs never bucket client-side.
+type ResolveRollout struct {
+	Percentage int  `json:"percentage"`
+	InCohort   bool `json:"in_cohort"`
 }
 
 type ResolveIntegrity struct {
@@ -83,11 +95,22 @@ func (d Deps) handleResolve(c *gin.Context) {
 			target = &rel
 		}
 	}
+	// Staged-rollout fallback: the channel's previous servable release —
+	// what out-of-cohort devices resolve instead of a 404. Nil when the
+	// target is the only release (first rollout on the channel).
+	var fallback *domain.Release
+	if target != nil && ch.RolloutPercentage < 100 {
+		candidates := []domain.Release{}
+		d.DB.Where("app_id = ? AND status IN ?", app.ID,
+			[]domain.ReleaseStatus{domain.ReleasePublished, domain.ReleaseSuperseded}).Find(&candidates)
+		fallback = domain.PriorRelease(target, candidates)
+	}
+	deviceID := deviceUUID(c.Query("deviceId"))
 	hostTooOld := false
 	if req.HostVersion != "" && app.MinHostVersion != "" {
 		hostTooOld = semver.Compare(semverMount(req.HostVersion), semverMount(app.MinHostVersion)) < 0
 	}
-	decision := domain.DecideResolve(target, req, app.MinHostVersion, hostTooOld)
+	decision := domain.DecideResolveRollout(target, fallback, ch.RolloutPercentage, deviceID, req, app.MinHostVersion, hostTooOld)
 	if decision.NotFound {
 		d.recordResolveMiss(c, app, req)
 		fail(c, http.StatusNotFound, "no published release on channel "+req.Channel)
@@ -100,25 +123,34 @@ func (d Deps) handleResolve(c *gin.Context) {
 
 	// Entry is a short-lived presigned GET of the stored (never rewritten)
 	// mf-manifest.json; chunks ride the same origin via the bundle route.
-	entry, err := d.Store.PresignGet(c.Request.Context(), target.MFManifestKey)
+	entry, err := d.Store.PresignGet(c.Request.Context(), decision.Release.MFManifestKey)
 	if err != nil {
 		fail(c, http.StatusBadGateway, "could not presign manifest: "+err.Error())
 		return
 	}
 	sha := ""
-	if art := d.manifestArtifact(target.ID); art != nil {
+	if art := d.manifestArtifact(decision.Release.ID); art != nil {
 		sha = art.SHA256
 	}
 
 	d.touchDevice(c, app, req)
-	c.JSON(http.StatusOK, ResolveResponse{
+	resp := ResolveResponse{
 		App:       app.Slug,
-		Release:   target.Version,
+		Release:   decision.Release.Version,
 		Channel:   req.Channel,
 		Entry:     entry,
 		Integrity: ResolveIntegrity{SHA256: sha},
 		Cache:     ResolveCache{MaxAgeSec: d.Cfg.CacheMaxAgeSec},
-	})
+	}
+	// Rollout state is surfaced only while a staged rollout is active; at
+	// the 100% default the response stays byte-identical to pre-rollout.
+	if ch.RolloutPercentage < 100 {
+		resp.Rollout = &ResolveRollout{
+			Percentage: ch.RolloutPercentage,
+			InCohort:   fallback == nil || decision.Release.ID == target.ID,
+		}
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 func orDefaultQuery(c *gin.Context, key, def string) string {

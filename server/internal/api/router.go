@@ -99,6 +99,7 @@ func New(d Deps) *gin.Engine {
 			apps.GET("/:app/channels", d.handleListChannels)
 			apps.POST("/:app/channels", d.requireMember(domain.PermManageApps), d.handleCreateChannel)
 			apps.GET("/:app/devices", d.handleListDevices)
+			apps.PATCH("/:app/channels/:channel", d.requireMember(domain.PermManageApps), d.handleUpdateChannel)
 
 			releases := apps.Group("/:app/releases")
 			{

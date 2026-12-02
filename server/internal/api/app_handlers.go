@@ -247,3 +247,47 @@ func (d Deps) handleListChannels(c *gin.Context) {
 	d.DB.Where("app_id = ?", app.ID).Find(&channels)
 	c.JSON(http.StatusOK, channels)
 }
+
+type updateChannelReq struct {
+	RolloutPercentage *int `json:"rollout_percentage" binding:"required"`
+}
+
+// handleUpdateChannel godoc
+//
+//	@Summary		Update a channel's staged-rollout percentage
+//	@Description	Sets the share of devices that resolve the channel target (0-100). Below 100, out-of-cohort devices fall back to the channel's previous servable release instead of erroring. Raising the percentage only adds devices; v1 has no force flags or auto-halt.
+//	@Tags			channels
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		updateChannelReq	true	"Rollout percentage"
+//	@Success		200		{object}	domain.Channel
+//	@Failure		400		{object}	map[string]string
+//	@Router			/api/v1/orgs/{slug}/apps/{app}/channels/{channel} [patch]
+func (d Deps) handleUpdateChannel(c *gin.Context) {
+	ctx := orgOf(c)
+	app, ok := d.appOf(c, ctx.Org)
+	if !ok {
+		return
+	}
+	ch := domain.Channel{}
+	if err := d.DB.First(&ch, "app_id = ? AND name = ?", app.ID, c.Param("channel")).Error; err != nil {
+		fail(c, http.StatusNotFound, "channel not found")
+		return
+	}
+	var req updateChannelReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	pct, err := domain.ClampRolloutPercentage(*req.RolloutPercentage)
+	if err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	ch.RolloutPercentage = pct
+	if err := d.DB.Model(&ch).Update("rollout_percentage", pct).Error; err != nil {
+		failDB(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, ch)
+}
