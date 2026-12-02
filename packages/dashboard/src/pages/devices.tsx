@@ -24,8 +24,8 @@ export function DevicesPanel({ org, appSlug }: { org: string; appSlug: string })
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-medium text-slate-900">Devices</h2>
-        <span className="text-sm text-slate-500">{total} total</span>
+        <h2 className="text-lg font-medium text-ink">Devices</h2>
+        <span className="text-sm text-ink-3">{total} total</span>
       </div>
       {rows.length === 0 ? (
         <EmptyState
@@ -33,9 +33,9 @@ export function DevicesPanel({ org, appSlug }: { org: string; appSlug: string })
           hint="Devices appear here once a release SDK resolves on this app's device route."
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <div className="overflow-x-auto rounded-lg border border-edge bg-surface">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+            <thead className="bg-page text-left text-xs uppercase text-ink-3">
               <tr>
                 <th className="px-4 py-2">Device</th>
                 <th className="px-4 py-2">Platform</th>
@@ -47,13 +47,13 @@ export function DevicesPanel({ org, appSlug }: { org: string; appSlug: string })
             </thead>
             <tbody>
               {rows.map((d) => (
-                <tr key={d.id} data-testid="device-row" className="border-t border-slate-100">
+                <tr key={d.id} data-testid="device-row" className="border-t border-edge">
                   <td className="px-4 py-2 font-mono text-xs">{d.id}</td>
                   <td className="px-4 py-2">{d.platform || '—'}</td>
                   <td className="px-4 py-2">{d.model || '—'}</td>
                   <td className="px-4 py-2">{d.os_version || '—'}</td>
                   <td className="px-4 py-2">{d.last_release_version ?? '—'}</td>
-                  <td className="px-4 py-2 text-slate-500">{formatDateTime(d.last_seen_at)}</td>
+                  <td className="px-4 py-2 text-ink-3">{formatDateTime(d.last_seen_at)}</td>
                 </tr>
               ))}
             </tbody>

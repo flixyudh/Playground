@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FLOTA</title>
+    <script>
+      // No-flash theme init: runs before the bundle resolves the stored
+      // preference so the first frame is already painted correctly. Mirrors
+      // src/stores/theme.ts (isDarkActive) — keep the two in sync.
+      (() => {
+        try {
+          var stored = localStorage.getItem('flota-theme');
+          var pref = stored ? JSON.parse(stored).state.pref : 'system';
+          var dark =
+            pref === 'dark' ||
+            (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', dark);
+        } catch (e) {
+          /* corrupt storage or no matchMedia — stay light */
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

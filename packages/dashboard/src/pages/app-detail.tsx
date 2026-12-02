@@ -29,7 +29,7 @@ type AppTab = (typeof APP_TABS)[number]['key'];
 function EnvironmentSwitcher({ value, onChange }: { value: Environment | 'all'; onChange: (env: Environment | 'all') => void }) {
   const options: (Environment | 'all')[] = ['all', ...ENVIRONMENTS];
   return (
-    <div className="flex rounded-md border border-slate-300 bg-white text-sm" role="tablist" aria-label="Environment">
+    <div className="flex rounded-md border border-edge-strong bg-surface text-sm" role="tablist" aria-label="Environment">
       {options.map((env) => (
         <button
           key={env}
@@ -37,7 +37,7 @@ function EnvironmentSwitcher({ value, onChange }: { value: Environment | 'all'; 
           role="tab"
           aria-selected={value === env}
           onClick={() => onChange(env)}
-          className={`px-3 py-1 ${value === env ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}
+          className={`px-3 py-1 ${value === env ? 'bg-accent text-white' : 'text-ink-2 hover:bg-surface-2'}`}
         >
           {env === 'all' ? 'All' : env}
         </button>
@@ -64,20 +64,20 @@ export function AppDetailPage({ tab }: { tab: AppTab }) {
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-ink-3">
           {app.data.kind} · {app.data.bundle_id || app.data.slug} · min host {app.data.min_host_version}
         </p>
       </header>
       <div className="flex items-center justify-between gap-4">
-        <nav className="flex gap-4 border-b border-slate-200 text-sm">
+        <nav className="flex gap-4 border-b border-edge text-sm">
           {APP_TABS.map((t) => (
             <NavLink
               key={t.key}
               to={`/${org}/apps/${appSlug}${t.key === 'releases' ? '' : `/${t.key}`}${env === 'all' ? '' : `?env=${env}`}`}
               className={({ isActive }) =>
                 isActive
-                  ? 'border-b-2 border-indigo-600 pb-2 font-medium text-indigo-700'
-                  : 'pb-2 text-slate-600 hover:text-slate-900'
+                  ? 'border-b-2 border-accent pb-2 font-medium text-accent-strong'
+                  : 'pb-2 text-ink-2 hover:text-ink'
               }
             >
               {t.label}
@@ -149,7 +149,7 @@ export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appS
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-medium text-slate-900">Releases{env === 'all' ? '' : ` · ${env}`}</h2>
+        <h2 className="text-lg font-medium text-ink">Releases{env === 'all' ? '' : ` · ${env}`}</h2>
         <Button onClick={() => setUploading(true)}>Upload release</Button>
       </div>
       {error ? <Alert>{error}</Alert> : null}
@@ -160,9 +160,9 @@ export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appS
           action={<Button onClick={() => setUploading(true)}>Upload release</Button>}
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <div className="overflow-x-auto rounded-lg border border-edge bg-surface">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+            <thead className="bg-page text-left text-xs uppercase text-ink-3">
               <tr>
                 <th className="px-4 py-2">Version</th>
                 <th className="px-4 py-2">Platform</th>
@@ -185,16 +185,16 @@ export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appS
                     : 'No later environment to promote to'
                   : '';
                 return (
-                  <tr key={r.id} data-testid="release-row" className="border-t border-slate-100">
+                  <tr key={r.id} data-testid="release-row" className="border-t border-edge">
                     <td className="px-4 py-2 font-mono text-xs">{r.version}</td>
                     <td className="px-4 py-2">{r.platform}</td>
                     <td className="px-4 py-2">{r.runtime}</td>
                     <td className="px-4 py-2"><Badge value={r.status} /></td>
                     <td className="px-4 py-2">
                       {onChannel ? `${onChannel} ★` : r.release_channel}
-                      {provenance ? <span data-testid="promoted-from" className="block text-xs text-slate-500">promoted from {provenance}</span> : null}
+                      {provenance ? <span data-testid="promoted-from" className="block text-xs text-ink-3">promoted from {provenance}</span> : null}
                     </td>
-                    <td className="px-4 py-2 text-slate-500">{formatDateTime(r.published_at ?? r.created_at)}</td>
+                    <td className="px-4 py-2 text-ink-3">{formatDateTime(r.published_at ?? r.created_at)}</td>
                     <td className="px-4 py-2 text-right">
                       <div className="flex justify-end gap-1">
                         <Button variant="secondary" onClick={() => setDetail(r)}>Details</Button>
@@ -231,7 +231,7 @@ export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appS
       {detail ? <ReleaseDetailModal release={detail} releases={all} org={org} appSlug={appSlug} onClose={() => setDetail(null)} /> : null}
       {confirmPublish ? (
         <Modal title="Publish release" onClose={() => setConfirmPublish(null)}>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-ink-2">
             Publish <span className="font-mono">{confirmPublish.version}</span> to channel <strong>{confirmPublish.release_channel}</strong>? Devices on that
             channel will resolve to this version immediately; the previous target is superseded but its files stay servable.
           </p>
@@ -243,7 +243,7 @@ export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appS
       ) : null}
       {confirmRollback ? (
         <Modal title="Roll back release" onClose={() => setConfirmRollback(null)}>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-ink-2">
             Roll back <span className="font-mono">{confirmRollback.version}</span>? The channel re-points to the previously published release (metadata-only —
             no objects are deleted).
           </p>
@@ -276,13 +276,13 @@ function PromoteModal({
   return (
     <Modal title="Promote release" onClose={onClose}>
       {targets.length === 0 ? (
-        <p className="text-sm text-slate-600">This release cannot be promoted (not servable, or no later environment).</p>
+        <p className="text-sm text-ink-2">This release cannot be promoted (not servable, or no later environment).</p>
       ) : (
         <>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-ink-2">
             Promote <span className="font-mono">{release.version}</span> from <strong>{release.release_channel}</strong> to{' '}
             {targets.length === 1 ? <strong>{targets[0]}</strong> : (
-              <select aria-label="Target environment" value={to} onChange={(e) => setTo(e.target.value)} className="rounded border border-slate-300 px-2 py-1">
+              <select aria-label="Target environment" value={to} onChange={(e) => setTo(e.target.value)} className="rounded border border-edge-strong px-2 py-1">
                 {targets.map((t) => (
                   <option key={t} value={t}>{t}</option>
                 ))}
@@ -309,22 +309,22 @@ function LineageStrip({ releases, release }: { releases: Release[]; release: Rel
   if (!chain) return null;
 
   return (
-    <div data-testid="lineage-strip" className="rounded-md border border-slate-200 bg-slate-50 p-3">
-      <p className="mb-2 text-xs font-medium uppercase text-slate-500">Promotion lineage</p>
+    <div data-testid="lineage-strip" className="rounded-md border border-edge bg-page p-3">
+      <p className="mb-2 text-xs font-medium uppercase text-ink-3">Promotion lineage</p>
       <ol className="flex flex-wrap items-center gap-x-1 gap-y-2 text-sm">
         {chain.map((node, i) => (
           <li key={node.release.id} className="flex items-center gap-1">
-            {i > 0 ? <span aria-hidden="true" className="text-slate-400">→</span> : null}
-            <span className="rounded-md border border-slate-200 bg-white px-2 py-1">
+            {i > 0 ? <span aria-hidden="true" className="text-ink-3">→</span> : null}
+            <span className="rounded-md border border-edge bg-surface px-2 py-1">
               <span className="font-mono text-xs">{node.release.version}</span>{' '}
               <Badge value={node.release.release_channel} />
-              <span className="block text-xs text-slate-500">{formatDateTime(node.release.published_at ?? node.release.created_at)}</span>
+              <span className="block text-xs text-ink-3">{formatDateTime(node.release.published_at ?? node.release.created_at)}</span>
             </span>
           </li>
         ))}
       </ol>
       {chain[0]?.truncated ? (
-        <p data-testid="lineage-truncated" className="mt-2 text-xs text-amber-700">Chain truncated — an earlier promoted-from release is missing.</p>
+        <p data-testid="lineage-truncated" className="mt-2 text-xs text-warning">Chain truncated — an earlier promoted-from release is missing.</p>
       ) : null}
     </div>
   );
@@ -365,36 +365,36 @@ function ReleaseDetailModal({ release, releases, org, appSlug, onClose }: { rele
               is larger than the app's guardrail allows.
             </Alert>
           ) : null}
-          <div className="flex flex-wrap gap-x-6 gap-y-1 text-slate-600">
+          <div className="flex flex-wrap gap-x-6 gap-y-1 text-ink-2">
             <span>Status: {detail.data.release.status}</span>
             <span>Channel: {detail.data.release.release_channel}</span>
             <span>Platform: {detail.data.release.platform}</span>
             <span>Runtime: {detail.data.release.runtime}</span>
           </div>
           {provenance ? (
-            <p data-testid="detail-provenance" className="text-xs text-slate-500">Promoted from {provenance}</p>
+            <p data-testid="detail-provenance" className="text-xs text-ink-3">Promoted from {provenance}</p>
           ) : null}
           <LineageStrip releases={releases} release={detail.data.release} />
-          <p className="font-medium text-slate-900">
+          <p className="font-medium text-ink">
             Artifacts ({detail.data.artifacts.length})
             {currentBytes != null ? ` · total ${formatBytes(currentBytes)}` : ''}
             {currentBytes != null && budget != null ? (
-              <span data-testid="budget-indicator" className={overBudget ? ' text-red-600' : ' text-green-700'}>
+              <span data-testid="budget-indicator" className={overBudget ? ' text-danger' : ' text-success'}>
                 {' '}· {overBudget ? 'over' : 'within'} budget ({formatBytes(currentBytes)} of {formatBytes(budget)})
               </span>
             ) : null}
             {delta != null ? (
-              <span data-testid="size-delta" className={delta > 0 ? ' text-red-600' : delta < 0 ? ' text-green-700' : ''}>
+              <span data-testid="size-delta" className={delta > 0 ? ' text-danger' : delta < 0 ? ' text-success' : ''}>
                 {' '}({delta > 0 ? '+' : ''}{formatBytes(delta)} vs {prior?.version})
               </span>
             ) : null}
           </p>
           {detail.data.artifacts.length === 0 ? (
-            <p className="text-slate-500">No artifacts recorded for this release.</p>
+            <p className="text-ink-3">No artifacts recorded for this release.</p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <div className="overflow-x-auto rounded-lg border border-edge">
               <table className="w-full text-xs">
-                <thead className="bg-slate-50 text-left uppercase text-slate-500">
+                <thead className="bg-page text-left uppercase text-ink-3">
                   <tr>
                     <th className="px-3 py-2">File</th>
                     <th className="px-3 py-2">Kind</th>
@@ -404,10 +404,10 @@ function ReleaseDetailModal({ release, releases, org, appSlug, onClose }: { rele
                 </thead>
                 <tbody>
                   {detail.data.artifacts.map((a) => (
-                    <tr key={a.id} data-testid="artifact-row" className="border-t border-slate-100">
+                    <tr key={a.id} data-testid="artifact-row" className="border-t border-edge">
                       <td className="px-3 py-2 font-mono break-all">{a.s3_key.split('/').pop()}</td>
                       <td className="px-3 py-2"><Badge value={a.kind} /></td>
-                      <td className="px-3 py-2 font-mono break-all text-slate-500">{a.sha256}</td>
+                      <td className="px-3 py-2 font-mono break-all text-ink-3">{a.sha256}</td>
                       <td className="px-3 py-2">{formatBytes(a.size_bytes)}</td>
                     </tr>
                   ))}
@@ -490,23 +490,23 @@ function UploadWizard({ org, appSlug, onClose }: { org: string; appSlug: string;
         {error ? <Alert>{error}</Alert> : null}
         <div className="grid grid-cols-2 gap-3">
           <label className="block text-sm">
-            <span className="mb-1 block font-medium text-slate-700">Version</span>
-            <input value={version} onChange={(e) => setVersion(e.target.value)} placeholder="2026.12.02-1" className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
+            <span className="mb-1 block font-medium text-ink-2">Version</span>
+            <input value={version} onChange={(e) => setVersion(e.target.value)} placeholder="2026.12.02-1" className="w-full rounded-md border border-edge-strong px-3 py-1.5 text-sm" />
           </label>
           <label className="block text-sm">
-            <span className="mb-1 block font-medium text-slate-700">Channel</span>
-            <input value={channel} onChange={(e) => setChannel(e.target.value)} className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
+            <span className="mb-1 block font-medium text-ink-2">Channel</span>
+            <input value={channel} onChange={(e) => setChannel(e.target.value)} className="w-full rounded-md border border-edge-strong px-3 py-1.5 text-sm" />
           </label>
           <label className="block text-sm">
-            <span className="mb-1 block font-medium text-slate-700">Platform</span>
-            <select value={platform} onChange={(e) => setPlatform(e.target.value as 'ios' | 'android')} className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm">
+            <span className="mb-1 block font-medium text-ink-2">Platform</span>
+            <select value={platform} onChange={(e) => setPlatform(e.target.value as 'ios' | 'android')} className="w-full rounded-md border border-edge-strong px-3 py-1.5 text-sm">
               <option value="ios">ios</option>
               <option value="android">android</option>
             </select>
           </label>
           <label className="block text-sm">
-            <span className="mb-1 block font-medium text-slate-700">Runtime</span>
-            <select value={runtime} onChange={(e) => setRuntime(e.target.value as 'jsc' | 'hermes')} className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm">
+            <span className="mb-1 block font-medium text-ink-2">Runtime</span>
+            <select value={runtime} onChange={(e) => setRuntime(e.target.value as 'jsc' | 'hermes')} className="w-full rounded-md border border-edge-strong px-3 py-1.5 text-sm">
               <option value="hermes">hermes</option>
               <option value="jsc">jsc</option>
             </select>
@@ -515,15 +515,15 @@ function UploadWizard({ org, appSlug, onClose }: { org: string; appSlug: string;
         <div className="space-y-2 text-sm">
           {(['manifest', 'container', 'chunk'] as const).map((kind) => (
             <div key={kind}>
-              <label className="flex items-center gap-2 rounded-md border border-dashed border-slate-300 px-3 py-2">
+              <label className="flex items-center gap-2 rounded-md border border-dashed border-edge-strong px-3 py-2">
                 <input type="file" multiple onChange={(e) => addFile(kind, e.target.files)} disabled={busy} />
-                <span className="text-xs text-slate-500">{kind === 'manifest' ? 'mf-manifest.json (required)' : `${kind} files (optional)`}</span>
+                <span className="text-xs text-ink-3">{kind === 'manifest' ? 'mf-manifest.json (required)' : `${kind} files (optional)`}</span>
               </label>
             </div>
           ))}
         </div>
         {files.length > 0 ? (
-          <ul className="text-xs text-slate-600">
+          <ul className="text-xs text-ink-2">
             {files.map((f, i) => (
               <li key={`${f.file.name}-${i}`} className="flex items-center justify-between py-0.5">
                 <span>{f.file.name} <Badge value={f.kind} /></span>
@@ -535,14 +535,14 @@ function UploadWizard({ org, appSlug, onClose }: { org: string; appSlug: string;
         {phase === 'uploading' ? (
           <div className="space-y-1">
             {progress.map((p, i) => (
-              <div key={i} className="h-2 w-full rounded bg-slate-100">
-                <div className="h-2 rounded bg-indigo-600" style={{ width: `${Math.round(p * 100)}%` }} />
+              <div key={i} className="h-2 w-full rounded bg-surface-2">
+                <div className="h-2 rounded bg-accent" style={{ width: `${Math.round(p * 100)}%` }} />
               </div>
             ))}
-            <p className="text-xs text-slate-500">Uploading {progress.length} artifact(s) via presigned PUT…</p>
+            <p className="text-xs text-ink-3">Uploading {progress.length} artifact(s) via presigned PUT…</p>
           </div>
         ) : null}
-        {phase === 'completing' ? <p className="text-sm text-slate-500">Verifying artifacts in storage…</p> : null}
+        {phase === 'completing' ? <p className="text-sm text-ink-3">Verifying artifacts in storage…</p> : null}
         {phase === 'done' ? <Alert tone="success">Draft uploaded and verified. Publish it when ready.</Alert> : null}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>{phase === 'done' ? 'Close' : 'Cancel'}</Button>

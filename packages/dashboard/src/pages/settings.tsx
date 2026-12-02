@@ -23,21 +23,21 @@ function SessionsCard() {
 
   return (
     <Card>
-      <h3 className="font-medium text-slate-900">Sessions</h3>
-      <p className="mt-1 text-sm text-slate-500">Browsers currently signed in to your account. Revoking one signs it out.</p>
+      <h3 className="font-medium text-ink">Sessions</h3>
+      <p className="mt-1 text-sm text-ink-3">Browsers currently signed in to your account. Revoking one signs it out.</p>
       {error ? <Alert>{error}</Alert> : null}
       {sessions.isPending ? <Spinner /> : null}
       {sessions.isError ? <Alert>{toApiError(sessions.error).message}</Alert> : null}
       {sessions.data ? (
         sessions.data.sessions.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">No active sessions.</p>
+          <p className="mt-2 text-sm text-ink-3">No active sessions.</p>
         ) : (
           <ul className="mt-2 divide-y text-sm" data-testid="session-list">
             {sessions.data.sessions.map((s: SessionInfo) => (
               <li key={s.id} data-testid="session-row" className="flex items-center justify-between gap-3 py-1.5">
                 <div className="min-w-0">
                   <p className="truncate" title={s.user_agent}>{s.user_agent || 'Unknown client'}</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-ink-3">
                     {s.ip || 'unknown ip'} · last used {formatDateTime(s.updated_at)}
                     {s.current ? ' · this session' : ''}
                     {s.revoked_at ? ' · revoked' : ''}
@@ -81,8 +81,8 @@ export function AccountSettingsPage() {
     <div className="mx-auto max-w-2xl space-y-6">
       <SessionsCard />
       <Card>
-        <h3 className="font-medium text-slate-900">Profile</h3>
-        <p className="mt-1 text-sm text-slate-600">{user?.name} · {user?.email}</p>
+        <h3 className="font-medium text-ink">Profile</h3>
+        <p className="mt-1 text-sm text-ink-2">{user?.name} · {user?.email}</p>
         {user?.email_verified_at == null ? (
           resendState === 'sent' ? (
             <Alert tone="success">Verification email sent (server log in development).</Alert>
@@ -90,11 +90,11 @@ export function AccountSettingsPage() {
             <Button variant="secondary" className="mt-2" onClick={() => resend.mutate()} disabled={resend.isPending}>Resend verification email</Button>
           )
         ) : (
-          <p className="mt-1 text-xs text-emerald-600">Email verified</p>
+          <p className="mt-1 text-xs text-success">Email verified</p>
         )}
       </Card>
       <Card>
-        <h3 className="font-medium text-slate-900">Change password</h3>
+        <h3 className="font-medium text-ink">Change password</h3>
         {changed ? (
           <Alert tone="success">Password changed. All sessions were revoked — log in again with the new password.</Alert>
         ) : (

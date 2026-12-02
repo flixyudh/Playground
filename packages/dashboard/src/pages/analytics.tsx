@@ -44,7 +44,7 @@ export function AnalyticsPanel({ org, appSlug, env = 'all' }: { org: string; app
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded-md border border-slate-300 bg-white text-sm" role="tablist" aria-label="Metric">
+        <div className="flex rounded-md border border-edge-strong bg-surface text-sm" role="tablist" aria-label="Metric">
           {METRICS.map((m) => (
             <button
               key={m}
@@ -52,7 +52,7 @@ export function AnalyticsPanel({ org, appSlug, env = 'all' }: { org: string; app
               role="tab"
               aria-selected={metric === m}
               onClick={() => setMetric(m)}
-              className={`px-3 py-1 ${metric === m ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}
+              className={`px-3 py-1 ${metric === m ? 'bg-accent text-white' : 'text-ink-2 hover:bg-surface-2'}`}
             >
               {METRIC_LABELS[m]}
             </button>
@@ -62,7 +62,7 @@ export function AnalyticsPanel({ org, appSlug, env = 'all' }: { org: string; app
           aria-label="Date range"
           value={days}
           onChange={(e) => setDays(Number(e.target.value))}
-          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+          className="rounded-md border border-edge-strong bg-surface px-3 py-1.5 text-sm"
         >
           <option value={1}>Last 24 hours</option>
           <option value={7}>Last 7 days</option>
@@ -72,24 +72,24 @@ export function AnalyticsPanel({ org, appSlug, env = 'all' }: { org: string; app
           aria-label="Group by"
           value={by}
           onChange={(e) => setBy(e.target.value as (typeof GROUP_BY)[number])}
-          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+          className="rounded-md border border-edge-strong bg-surface px-3 py-1.5 text-sm"
         >
           {GROUP_BY.map((g) => (
             <option key={g} value={g}>by {g}</option>
           ))}
         </select>
-        <span className="text-sm text-slate-500">{data.total} events</span>
+        <span className="text-sm text-ink-3">{data.total} events</span>
       </div>
 
       {data.series.length === 0 ? (
         <EmptyState title={`No ${METRIC_LABELS[metric].toLowerCase()} reported yet`} hint="Devices report these events through the SDK — none have landed in this range." />
       ) : (
         <>
-          <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="rounded-lg border border-edge bg-surface p-4">
             <Legend data={data} />
             <LineChart data={data} />
           </div>
-          <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="rounded-lg border border-edge bg-surface p-4">
             <BarChart data={data} />
           </div>
         </>

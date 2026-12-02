@@ -31,12 +31,12 @@ export function AppsListPage() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {(apps.data ?? []).map((app) => (
             <Link key={app.id} to={`/${org}/apps/${app.slug}`}>
-              <Card className="h-full transition-colors hover:border-indigo-400">
+              <Card className="h-full transition-colors hover:border-accent-edge">
                 <div className="flex items-center justify-between">
-                  <p className="font-medium text-slate-900">{app.name}</p>
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{app.kind}</span>
+                  <p className="font-medium text-ink">{app.name}</p>
+                  <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-ink-2">{app.kind}</span>
                 </div>
-                <p className="mt-1 text-xs text-slate-500">{app.bundle_id || app.slug} · min host {app.min_host_version}</p>
+                <p className="mt-1 text-xs text-ink-3">{app.bundle_id || app.slug} · min host {app.min_host_version}</p>
               </Card>
             </Link>
           ))}
