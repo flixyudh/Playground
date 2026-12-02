@@ -242,12 +242,17 @@ type promoteReq struct {
 //	@Param			body	body		promoteReq	true	"Target environment"
 //	@Success		201		{object}	domain.Release
 //	@Failure		409		{object}	map[string]string
-//	@Router			/api/v1/releases/{id}/promote [post]
+//	@Router			/api/v1/orgs/{slug}/apps/{app}/releases/{id}/promote [post]
 func (d Deps) handlePromote(c *gin.Context) {
-	app := deviceApp(c)
+	ctx := orgOf(c)
+	app, ok := d.appOf(c, ctx.Org)
+	if !ok {
+		return
+	}
 	relID, _ := uuid.Parse(c.Param("id"))
 	rel := domain.Release{}
-	if err := d.DB.First(&rel, "id = ?", relID).Error; err != nil {
+	// Scoped to the path's app: a release id from another app is 404.
+	if err := d.DB.First(&rel, "id = ? AND app_id = ?", relID, app.ID).Error; err != nil {
 		fail(c, http.StatusNotFound, "release not found")
 		return
 	}

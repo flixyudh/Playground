@@ -9,9 +9,9 @@ import (
 )
 
 // promoteTo issues a promote request through the owner session.
-func promoteTo(t *testing.T, e *testEnv, releaseID, env string) (int, []byte) {
+func promoteTo(t *testing.T, e *testEnv, orgSlug, appSlug, releaseID, env string) (int, []byte) {
 	t.Helper()
-	return e.doJSON(t, "POST", "/api/v1/releases/"+releaseID+"/promote", `{"to":"`+env+`"}`)
+	return e.doJSON(t, "POST", "/api/v1/orgs/"+orgSlug+"/apps/"+appSlug+"/releases/"+releaseID+"/promote", `{"to":"`+env+`"}`)
 }
 
 // promoteResponse mirrors the fields the promote route returns.
@@ -58,7 +58,7 @@ func TestPromoteAcrossEnvironments(t *testing.T) {
 	}
 
 	// Promote staging 1.0.0 → beta.
-	code, body := promoteTo(t, e, v1.ID, "beta")
+	code, body := promoteTo(t, e, orgSlug, appSlug, v1.ID, "beta")
 	if code != http.StatusCreated {
 		t.Fatalf("promote staging→beta: got %d %s", code, body)
 	}
@@ -106,20 +106,20 @@ func TestPromoteAcrossEnvironments(t *testing.T) {
 	}
 
 	// Promote the same version again into beta is an explicit conflict.
-	if code, _ := promoteTo(t, e, v1.ID, "beta"); code != http.StatusConflict {
+	if code, _ := promoteTo(t, e, orgSlug, appSlug, v1.ID, "beta"); code != http.StatusConflict {
 		t.Fatalf("re-promote: want 409, got %d", code)
 	}
 
 	// Backward and same-environment promotes are refused.
-	if code, body := promoteTo(t, e, promoted.ID, "staging"); code != http.StatusConflict {
+	if code, body := promoteTo(t, e, orgSlug, appSlug, promoted.ID, "staging"); code != http.StatusConflict {
 		t.Fatalf("backward promote: want 409, got %d %s", code, body)
 	}
-	if code, _ := promoteTo(t, e, promoted.ID, "beta"); code != http.StatusConflict {
+	if code, _ := promoteTo(t, e, orgSlug, appSlug, promoted.ID, "beta"); code != http.StatusConflict {
 		t.Fatalf("same-env promote: want 409, got %d", code)
 	}
 
 	// beta → production: the production pointer moves, 2.0.0 is superseded.
-	code, body = promoteTo(t, e, promoted.ID, "production")
+	code, body = promoteTo(t, e, orgSlug, appSlug, promoted.ID, "production")
 	if code != http.StatusCreated {
 		t.Fatalf("promote beta→production: got %d %s", code, body)
 	}
@@ -148,7 +148,7 @@ func TestPromoteRefusals(t *testing.T) {
 
 	// Draft on staging: refused even though the order is forward.
 	draft := createAndFillReleaseOnChannel(t, e, orgSlug, appSlug, "9.9.9", "staging")
-	if code, body := promoteTo(t, e, draft.ID, "beta"); code != http.StatusConflict {
+	if code, body := promoteTo(t, e, orgSlug, appSlug, draft.ID, "beta"); code != http.StatusConflict {
 		t.Fatalf("draft promote: want 409, got %d %s", code, body)
 	}
 	if code, _ := e.doJSON(t, "POST", "/api/v1/releases/"+draft.ID+"/publish", ""); code != http.StatusOK {
@@ -156,12 +156,24 @@ func TestPromoteRefusals(t *testing.T) {
 	}
 
 	// Unknown target environment channel → 404.
-	if code, _ := e.doJSON(t, "POST", "/api/v1/releases/"+draft.ID+"/promote", `{"to":"canary"}`); code != http.StatusNotFound {
+	promotePath := "/api/v1/orgs/" + orgSlug + "/apps/" + appSlug + "/releases/"
+	if code, _ := e.doJSON(t, "POST", promotePath+draft.ID+"/promote", `{"to":"canary"}`); code != http.StatusNotFound {
 		t.Fatalf("missing target channel: want 404, got %d", code)
 	}
 
+	// A release belonging to another app is 404 — the route is app-scoped,
+	// so a valid id from a sibling app never promotes.
+	code, body := e.doJSON(t, "POST", "/api/v1/orgs/"+orgSlug+"/apps", `{"name":"refuse-other-app","kind":"host"}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create sibling app: got %d %s", code, body)
+	}
+	otherRel := createAndFillReleaseOnChannel(t, e, orgSlug, "refuse-other-app", "1.0.0", "staging")
+	if code, _ := e.doJSON(t, "POST", promotePath+otherRel.ID+"/promote", `{"to":"beta"}`); code != http.StatusNotFound {
+		t.Fatalf("cross-app release promote: want 404, got %d", code)
+	}
+
 	// 403: a member (not admin/owner) may not promote.
-	code, body := e.doJSON(t, "POST", "/api/v1/orgs/"+orgSlug+"/invitations",
+	code, body = e.doJSON(t, "POST", "/api/v1/orgs/"+orgSlug+"/invitations",
 		`{"email":"`+uniqEmail("member")+`","role":"member"}`)
 	if code != http.StatusCreated {
 		t.Fatalf("invite member: got %d %s", code, body)
@@ -172,7 +184,7 @@ func TestPromoteRefusals(t *testing.T) {
 	if code, body := member.doJSON(t, "POST", "/api/v1/invitations/accept", `{"token":"`+invToken+`"}`); code != http.StatusOK {
 		t.Fatalf("accept invitation: got %d %s", code, body)
 	}
-	code, _ = member.doJSON(t, "POST", "/api/v1/releases/"+draft.ID+"/promote", `{"to":"beta"}`)
+	code, _ = member.doJSON(t, "POST", promotePath+draft.ID+"/promote", `{"to":"beta"}`)
 	if code != http.StatusForbidden {
 		t.Fatalf("member promote: want 403, got %d", code)
 	}
