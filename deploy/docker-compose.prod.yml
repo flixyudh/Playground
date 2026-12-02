@@ -1,0 +1,125 @@
+# Production stack for a single VM: Caddy (TLS terminator and the only
+# public entry point), the FLOTA API, PostgreSQL, and RustFS.
+# Pair with deploy/Caddyfile and a deploy/.env file (see deploy/README.md and
+# deploy/.env.production.example).
+#
+# Topology: Caddy is the ONLY service publishing ports (80/443). Postgres and
+# RustFS sit on the internal-only `backend` network with no published ports.
+# RustFS's S3 API is additionally proxied by Caddy at s3.$FLOTA_DOMAIN so the
+# path-style presigned PUT/GET URLs the API mints (against FLOTA_S3_ENDPOINT)
+# stay reachable for browsers, the CLI, and devices — see deploy/README.md.
+#
+# Required env, interpolated from deploy/.env (compose reads it automatically
+# when run from deploy/):
+#   FLOTA_DOMAIN, POSTGRES_PASSWORD, FLOTA_JWT_SECRET,
+#   FLOTA_S3_ACCESS_KEY, FLOTA_S3_SECRET_KEY
+
+name: flota
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      FLOTA_DOMAIN: ${FLOTA_DOMAIN:?FLOTA_DOMAIN is required (see deploy/.env.production.example)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - web
+    depends_on:
+      - flota
+
+  flota:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    # No published ports: Caddy is the only route in, over the `web` network.
+    environment:
+      FLOTA_ENV: production
+      # PR #24 policy: production boot refuses a missing, short (< 32 chars),
+      # or dev-default JWT secret — so this must be a real generated value.
+      FLOTA_JWT_SECRET: ${FLOTA_JWT_SECRET:?FLOTA_JWT_SECRET is required (generate 32+ chars, see .env.production.example)}
+      FLOTA_DATABASE_URL: postgres://flota:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required (generate one, see .env.production.example)}@postgres:5432/flota?sslmode=disable
+      # Path-style presigned URLs are signed against this endpoint; it must be
+      # the same URL clients use, hence the public Caddy host, not rustfs:9000.
+      FLOTA_S3_ENDPOINT: https://s3.${FLOTA_DOMAIN:?FLOTA_DOMAIN is required (see deploy/.env.production.example)}
+      FLOTA_S3_ACCESS_KEY: ${FLOTA_S3_ACCESS_KEY:?FLOTA_S3_ACCESS_KEY is required (see .env.production.example)}
+      FLOTA_S3_SECRET_KEY: ${FLOTA_S3_SECRET_KEY:?FLOTA_S3_SECRET_KEY is required (see .env.production.example)}
+      FLOTA_S3_BUCKET: flota
+      FLOTA_BASE_URL: https://${FLOTA_DOMAIN}
+      FLOTA_COOKIE_SECURE: "true"
+      # FLOTA_ENABLE_SWAGGER deliberately unset: /swagger stays unmounted in
+      # production (PR #24 gating). Set FLOTA_RATE_*, FLOTA_SESSION_DAYS and
+      # FLOTA_SMTP_* in deploy/.env and extend this list to override defaults.
+    networks:
+      - web
+      - backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+
+  postgres:
+    image: postgres:16-alpine # pinned major; bump deliberately with a migration review
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: flota
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required (generate one, see .env.production.example)}
+      POSTGRES_DB: flota
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - backend # internal only: no published ports, no route out
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flota -d flota"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rustfs:
+    image: rustfs/rustfs:1.0.7 # pinned — matches the dev compose pin
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${FLOTA_S3_ACCESS_KEY:?FLOTA_S3_ACCESS_KEY is required (see .env.production.example)}
+      RUSTFS_SECRET_KEY: ${FLOTA_S3_SECRET_KEY:?FLOTA_S3_SECRET_KEY is required (see .env.production.example)}
+      # Browser uploads are presigned PUTs straight to the S3 endpoint; allow
+      # the dashboard origin Caddy serves. Unset would mean no CORS headers.
+      RUSTFS_CORS_ALLOWED_ORIGINS: https://${FLOTA_DOMAIN}
+    volumes:
+      - rustfsdata:/data
+    networks:
+      - backend # internal only; S3 traffic enters via the Caddy s3. site
+    healthcheck:
+      # The image is Alpine-based and ships no curl; /health is an
+      # unauthenticated probe endpoint enabled by default.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9000/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+networks:
+  web:
+  backend:
+    internal: true # no published ports and no egress: Postgres/RustFS are
+    # unreachable from the internet and cannot call out
+
+volumes:
+  pgdata:
+  rustfsdata:
+  caddy_data:
+  caddy_config:

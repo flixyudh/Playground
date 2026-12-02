@@ -22,7 +22,7 @@ services:
       retries: 10
 
   rustfs:
-    image: rustfs/rustfs:latest
+    image: rustfs/rustfs:1.0.7 # pinned (matches the production stack); bump deliberately
     environment:
       RUSTFS_ACCESS_KEY: flota-dev
       RUSTFS_SECRET_KEY: flota-dev-secret

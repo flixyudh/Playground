@@ -227,5 +227,5 @@ FLOTA targets a single VM running Docker Compose behind [Caddy](https://caddyser
 
 ## Notes
 
-- `rustfs/rustfs:latest` in the dev compose is a floating tag; the healthcheck and CORS settings in `docker-compose.yml` are written against the current image. The production stack pins it.
+- The RustFS image tag (`rustfs/rustfs:1.0.7`) is pinned in both composes; the healthcheck and CORS settings in `docker-compose.yml` are written against that image version.
 - Release uploads are presigned PUTs from the browser straight to RustFS on :9000; compose sets `RUSTFS_CORS_ALLOWED_ORIGINS` to allow the dashboard origins.

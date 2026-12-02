@@ -1,0 +1,58 @@
+# Caddy configuration for the single-VM FLOTA deployment. Caddy terminates
+# TLS (automatic HTTPS via Let's Encrypt) and proxies to the internal stack.
+# {$FLOTA_DOMAIN} is interpolated from the container's environment (set in
+# deploy/.env). Both $FLOTA_DOMAIN and s3.$FLOTA_DOMAIN need DNS A records
+# pointing at the VM.
+
+{
+	# Optional but recommended: add `email you@example.com` here so Let's
+	# Encrypt can send renewal/notice mail.
+}
+
+# Dashboard + API, served by the flota container.
+{$FLOTA_DOMAIN} {
+	encode zstd gzip
+
+	# HSTS is deliberately Caddy's job, not the API's: the TLS terminator
+	# owns everything transport-security related (PR #24 headers middleware
+	# covers the application-level headers).
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+	# Cap request bodies. The API site only carries JSON and dashboard
+	# assets; the same cap on the s3. site below is what actually bounds
+	# bundle uploads.
+	request_body {
+		max_size 2GB
+	}
+
+	reverse_proxy flota:8080 {
+		transport http {
+			dial_timeout 10s
+			response_header_timeout 60s
+		}
+	}
+
+	log {
+		output stdout
+	}
+}
+
+# RustFS S3 API (path-style presigned PUTs and GETs from browsers, the CLI,
+# and devices). Access is S3 signature-authenticated; the console port is
+# not proxied.
+s3.{$FLOTA_DOMAIN} {
+	request_body {
+		max_size 2GB
+	}
+
+	reverse_proxy rustfs:9000 {
+		transport http {
+			dial_timeout 10s
+			response_header_timeout 60s
+		}
+	}
+
+	log {
+		output stdout
+	}
+}
