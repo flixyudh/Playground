@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runOrgList, runOrgSwitch } from '../src/orgs.js';
 import { runAppList, runAppRegister, runTokenCreate, runTokenRevoke } from '../src/apps.js';
-import { runReleaseList, runChannelList, runPublish } from '../src/releases.js';
+import { runReleaseList, runChannelList, runChannelRollout, runPublish } from '../src/releases.js';
 import { fakeClient } from './helpers.js';
 import { configPath } from '../src/config.js';
 import { mkdtemp } from 'node:fs/promises';
@@ -69,5 +69,27 @@ describe('mutations', () => {
     const client = fakeClient();
     await runPublish(client, 'rel-1', printOpts);
     expect(client.publish as ReturnType<typeof vi.fn>).toHaveBeenCalledWith('rel-1');
+  });
+
+  it('channels rollout: relays the percentage and reports state', async () => {
+    const lines: string[] = [];
+    const client = fakeClient();
+    await runChannelRollout(client, 'acme', 'checkout', 'production', 25, { json: false, out: (t) => lines.push(t) });
+    expect(client.updateChannelRollout as ReturnType<typeof vi.fn>).toHaveBeenCalledWith('acme', 'checkout', 'production', 25);
+    expect(lines.join('\n')).toContain('25%');
+    expect(lines.join('\n')).toContain('partial');
+
+    // --json prints the channel payload instead of prose.
+    const jsons: string[] = [];
+    await runChannelRollout(client, 'acme', 'checkout', 'production', 100, { json: true, out: (t) => jsons.push(t) });
+    expect(JSON.parse(jsons.join(''))).toEqual(expect.objectContaining({ rollout_percentage: 100 }));
+  });
+
+  it('channels rollout: rejects out-of-range and non-integer percentages before calling the API', async () => {
+    const client = fakeClient();
+    for (const bad of [-1, 101, 12.5]) {
+      await expect(runChannelRollout(client, 'acme', 'checkout', 'production', bad, printOpts)).rejects.toThrow(/between 0 and 100/);
+    }
+    expect(client.updateChannelRollout as ReturnType<typeof vi.fn>).not.toHaveBeenCalled();
   });
 });

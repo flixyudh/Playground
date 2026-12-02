@@ -77,7 +77,7 @@ export function releaseRows(releases: Release[]): string[][] {
 }
 
 export function channelRows(channels: Channel[]): string[][] {
-  return channels.map((c) => [c.name, c.target_release_id ?? '—']);
+  return channels.map((c) => [c.name, c.target_release_id ?? '—', String(c.rollout_percentage ?? 100)]);
 }
 
 export function artifactRows(artifacts: ReleaseArtifact[]): string[][] {

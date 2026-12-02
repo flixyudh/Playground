@@ -287,6 +287,18 @@ type ResolveResponse struct {
 	Entry     string           `json:"entry"`
 	Integrity ResolveIntegrity `json:"integrity"`
 	Cache     ResolveCache     `json:"cache"`
+	// Rollout is present only while a staged rollout is active on the
+	// channel (< 100%). Read-only: the server buckets devices — this SDK
+	// never decides cohorts client-side.
+	Rollout *ResolveRollout `json:"rollout,omitempty"`
+}
+
+// ResolveRollout surfaces the channel's staged-rollout state: the enforced
+// percentage and whether this device resolved the target (in cohort) or the
+// previous servable release (fallback).
+type ResolveRollout struct {
+	Percentage int  `json:"percentage"`
+	InCohort   bool `json:"in_cohort"`
 }
 
 // ResolveIntegrity carries the expected digest of the bundle artifacts.

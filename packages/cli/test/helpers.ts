@@ -52,6 +52,7 @@ export function makeChannel(name: string, targetReleaseId: string | null): Chann
     app_id: 'app_checkout',
     name,
     target_release_id: targetReleaseId,
+    rollout_percentage: 100,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
   };
@@ -96,6 +97,10 @@ export function fakeClient(overrides: Partial<Record<keyof FlotaClient, unknown>
     })),
     rollback: vi.fn(async (id: string) => makeRelease(id, '1.0.0', 'rolled_back')),
     deleteRelease: vi.fn(async () => ({ deleted: true })),
+    updateChannelRollout: vi.fn(async (_org: string, _app: string, channel: string, pct: number) => ({
+      ...makeChannel(channel, 'rel-2'),
+      rollout_percentage: pct,
+    })),
     uploadRelease: vi.fn(async () => ({
       created: { ...makeRelease('rel-new', '1.2.0', 'draft'), artifacts: [{ ...makeRelease('rel-new', '1.2.0', 'draft'), upload_url: 'https://r2.example/put' }] },
       completed: { release: makeRelease('rel-new', '1.2.0', 'draft'), app: 'checkout', complete: true },

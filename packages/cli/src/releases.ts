@@ -474,7 +474,44 @@ export async function runChannelList(
       printJson(channels, opts);
       return;
     }
-    printTable(['NAME', 'TARGET RELEASE'], channelRows(channels), opts.page, opts);
+    printTable(['NAME', 'TARGET RELEASE', 'ROLLOUT %'], channelRows(channels), opts.page, opts);
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
+
+// --- rollout ---
+
+/**
+ * Set a channel's staged-rollout percentage. The server buckets devices and
+ * serves out-of-cohort devices the channel's previous servable release; the
+ * CLI only relays the number and reports the resulting state.
+ */
+export async function runChannelRollout(
+  client: FlotaClient,
+  org: string,
+  app: string,
+  channel: string,
+  percent: number,
+  printOpts: PrintOptions,
+): Promise<void> {
+  try {
+    if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
+      throw new Error(`--percent must be an integer between 0 and 100, got ${percent}`);
+    }
+    const updated = await client.updateChannelRollout(org, app, channel, percent);
+    const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+    if (printOpts.json) {
+      printJson(updated, printOpts);
+      return;
+    }
+    const state =
+      percent === 0
+        ? 'dark launch — the pointer is set but no device resolves it'
+        : percent === 100
+          ? 'full rollout — every device resolves the target'
+          : `partial — in-cohort devices get the target, the rest keep the previous release`;
+    sink(`rollout for ${channel} set to ${percent}% — ${state}`);
   } catch (err) {
     throw toCliError(err);
   }

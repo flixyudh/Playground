@@ -28,6 +28,7 @@ import { runAnalytics } from './analytics.js';
 import {
   runChannelAssign,
   runChannelList,
+  runChannelRollout,
   runPublish,
   runReleaseDelete,
   runReleaseDiff,
@@ -585,6 +586,24 @@ export async function main(argv: string[]): Promise<number> {
       );
     },
   );
+
+  addGlobal(
+    channels
+      .command('rollout <app> <channel>')
+      .description("set a channel's staged-rollout percentage (0-100); out-of-cohort devices keep the previous release")
+      .option('--org <slug>', 'org slug (default: current org)')
+      .option('--percent <n>', 'rollout percentage, integer 0-100', '100'),
+  ).action(async (appSlug: string, channel: string, opts: GlobalOptions & { org?: string; percent: string }) => {
+    const { client, config, opts: global } = await createContext(opts);
+    await runChannelRollout(
+      client,
+      requireOrg(config.currentOrg, opts.org),
+      appSlug,
+      channel,
+      Number(opts.percent),
+      { json: global.json },
+    );
+  });
 
   try {
     // argv is already process.argv.slice(2) — tell commander so it does not
