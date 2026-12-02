@@ -22,6 +22,20 @@ export interface CommandContext {
 
 /** Build a client for an already-signed-in session; 401-grade error otherwise. */
 export function clientFrom(config: FlotaConfig, overrideServer?: string): FlotaClient {
+  // FLOTA_TOKEN wins over stored credentials so CI can override per invocation.
+  const envToken = process.env.FLOTA_TOKEN;
+  if (envToken) {
+    return new FlotaClient({
+      baseUrl: overrideServer ?? config.serverUrl,
+      auth: { kind: 'bearer', token: envToken },
+    });
+  }
+  if (config.apiToken) {
+    return new FlotaClient({
+      baseUrl: overrideServer ?? config.serverUrl,
+      auth: { kind: 'bearer', token: config.apiToken },
+    });
+  }
   if (!config.session) {
     throw new CliError('Not signed in. Run \'flota login\' first.', 2);
   }

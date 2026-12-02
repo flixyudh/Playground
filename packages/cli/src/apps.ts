@@ -4,9 +4,9 @@
  */
 
 import type { FlotaClient } from '@flota/sdk';
-import type { App, APITokenCreated } from '@flota/sdk';
+import type { App, APITokenCreated, DeviceKeyCreated } from '@flota/sdk';
 import { toCliError } from './errors.js';
-import { appRows, printJson, printTable, type PrintOptions } from './output.js';
+import { appRows, printJson, printTable, tokenRows, type PrintOptions } from './output.js';
 
 export interface OrgScopedOptions extends PrintOptions {
   org: string | undefined;
@@ -112,6 +112,48 @@ export async function runTokenRevoke(
       const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
       sink(`token ${id} revoked`);
     }
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
+
+export async function runTokenList(
+  client: FlotaClient,
+  org: string,
+  opts: OrgScopedOptions,
+): Promise<void> {
+  try {
+    const tokens = await client.listAPITokens(org);
+    if (opts.json) {
+      printJson(tokens, opts);
+      return;
+    }
+    printTable(['ID', 'NAME', 'PREFIX', 'STATUS', 'LAST USED'], tokenRows(tokens), opts.page, opts);
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
+
+/**
+ * Mint (or rotate) the app's device key. The plaintext is shown exactly
+ * once — same handling as token create.
+ */
+export async function runAppDeviceKey(
+  client: FlotaClient,
+  org: string,
+  app: string,
+  printOpts: PrintOptions,
+): Promise<DeviceKeyCreated> {
+  try {
+    const created = await client.mintDeviceKey(org, app);
+    if (!printOpts.json) {
+      const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+      sink(`device key for ${app} — save it now, it is not shown again:`);
+      sink(created.key);
+    } else {
+      printJson(created, printOpts);
+    }
+    return created;
   } catch (err) {
     throw toCliError(err);
   }

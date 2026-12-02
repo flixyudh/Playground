@@ -3,7 +3,17 @@
  * Pure helpers are unit-tested; renderers write to a injectable sink.
  */
 
-import type { App, Channel, Organization, Release } from '@flota/sdk';
+import type {
+  AnalyticsAggRow,
+  APIToken,
+  App,
+  Channel,
+  Invitation,
+  Member,
+  Organization,
+  Release,
+  ReleaseArtifact,
+} from '@flota/sdk';
 
 export type Output = {
   line(text?: string): void;
@@ -68,4 +78,35 @@ export function releaseRows(releases: Release[]): string[][] {
 
 export function channelRows(channels: Channel[]): string[][] {
   return channels.map((c) => [c.name, c.target_release_id ?? '—']);
+}
+
+export function artifactRows(artifacts: ReleaseArtifact[]): string[][] {
+  return artifacts.map((a) => [a.s3_key, a.kind, String(a.size_bytes), a.sha256]);
+}
+
+export function tokenRows(tokens: APIToken[]): string[][] {
+  return tokens.map((t) => [
+    t.id,
+    t.name,
+    t.prefix,
+    t.revoked_at ? 'revoked' : 'active',
+    t.last_used_at ?? 'never',
+  ]);
+}
+
+export function memberRows(members: Member[]): string[][] {
+  return members.map((m) => [m.user_id, m.email, m.name, m.role]);
+}
+
+export function invitationRows(invitations: Invitation[]): string[][] {
+  return invitations.map((i) => [
+    i.email,
+    i.role,
+    i.accepted_at ? 'accepted' : 'pending',
+    i.expires_at,
+  ]);
+}
+
+export function analyticsRows(rows: AnalyticsAggRow[]): string[][] {
+  return rows.map((r) => [r.bucket, r.group, String(r.count)]);
 }

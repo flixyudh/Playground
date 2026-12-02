@@ -4,11 +4,13 @@
  * progress rendering and the publish confirmation. Rollback always asks.
  */
 
-import type { FlotaClient, Release } from '@flota/sdk';
+import type { FlotaClient, Release, ReleaseArtifact } from '@flota/sdk';
+import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { toCliError } from './errors.js';
 import {
+  artifactRows,
   channelRows,
   printJson,
   printTable,
@@ -19,6 +21,14 @@ import {
 export interface ListOptions extends PrintOptions {
   org: string | undefined;
   page: number;
+  /** Environment filter: matches releases whose channel is this name. */
+  env?: string;
+}
+
+/** Pure: filter releases to one environment channel (undefined = all). */
+export function filterByEnv(releases: Release[], env: string | undefined): Release[] {
+  if (!env) return releases;
+  return releases.filter((r) => r.release_channel === env);
 }
 
 /** Resolve the org slug from the flag or the stored current org. */
@@ -37,12 +47,142 @@ export async function runReleaseList(
   opts: ListOptions,
 ): Promise<void> {
   try {
-    const releases = await client.listReleases(org, app);
+    const all = await client.listReleases(org, app);
+    const releases = filterByEnv(all, opts.env);
     if (opts.json) {
       printJson(releases, opts);
       return;
     }
     printTable(['VERSION', 'PLATFORM', 'RUNTIME', 'STATUS', 'CHANNEL'], releaseRows(releases), opts.page, opts);
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
+
+// --- show ---
+
+/** Show one release with its artifacts (sha256, size, kind). */
+export async function runReleaseShow(
+  client: FlotaClient,
+  id: string,
+  printOpts: PrintOptions,
+): Promise<void> {
+  try {
+    const { release, artifacts } = await client.getRelease(id);
+    if (printOpts.json) {
+      printJson({ release, artifacts }, printOpts);
+      return;
+    }
+    const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+    sink(`${release.id}  v${release.version}  ${release.platform}/${release.runtime}  ${release.status}  channel ${release.release_channel}`);
+    if (artifacts.length === 0) {
+      sink('  no artifacts');
+      return;
+    }
+    printTable(
+      ['FILE', 'KIND', 'SIZE', 'SHA256'],
+      artifactRows(artifacts),
+      0,
+      printOpts,
+    );
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
+
+// --- diff ---
+
+export interface ArtifactDiff {
+  added: Array<{ filename: string; sha256: string; size: number }>;
+  removed: Array<{ filename: string; sha256: string; size: number }>;
+  changed: Array<{ filename: string; from: string; to: string; deltaBytes: number }>;
+  unchanged: string[];
+}
+
+/** Pure: compare two artifact sets by filename — added/removed/changed/unchanged. */
+export function diffArtifacts(
+  before: ReleaseArtifact[],
+  after: ReleaseArtifact[],
+): ArtifactDiff {
+  const beforeByName = new Map(before.map((a) => [a.s3_key, a]));
+  const afterByName = new Map(after.map((a) => [a.s3_key, a]));
+  const diff: ArtifactDiff = { added: [], removed: [], changed: [], unchanged: [] };
+  for (const [name, a] of afterByName) {
+    const prev = beforeByName.get(name);
+    if (!prev) {
+      diff.added.push({ filename: name, sha256: a.sha256, size: a.size_bytes });
+    } else if (prev.sha256 !== a.sha256) {
+      diff.changed.push({
+        filename: name,
+        from: prev.sha256,
+        to: a.sha256,
+        deltaBytes: a.size_bytes - prev.size_bytes,
+      });
+    } else {
+      diff.unchanged.push(name);
+    }
+  }
+  for (const [name, a] of beforeByName) {
+    if (!afterByName.has(name)) {
+      diff.removed.push({ filename: name, sha256: a.sha256, size: a.size_bytes });
+    }
+  }
+  return diff;
+}
+
+/** Compare two releases' artifact sets client-side (no backend round-trip). */
+export async function runReleaseDiff(
+  client: FlotaClient,
+  idA: string,
+  idB: string,
+  printOpts: PrintOptions,
+): Promise<void> {
+  try {
+    const [a, b] = await Promise.all([client.getRelease(idA), client.getRelease(idB)]);
+    const diff = diffArtifacts(a.artifacts, b.artifacts);
+    if (printOpts.json) {
+      printJson({ from: idA, to: idB, ...diff }, printOpts);
+      return;
+    }
+    const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+    sink(`diff ${idA} (v${a.release.version}) → ${idB} (v${b.release.version})`);
+    for (const add of diff.added) sink(`  + ${add.filename} (${add.size} bytes)`);
+    for (const rem of diff.removed) sink(`  - ${rem.filename} (${rem.size} bytes)`);
+    for (const ch of diff.changed) {
+      const sign = ch.deltaBytes >= 0 ? '+' : '';
+      sink(`  ~ ${ch.filename} sha changed ${sign}${ch.deltaBytes} bytes`);
+    }
+    for (const same of diff.unchanged) sink(`  = ${same}`);
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
+
+// --- delete ---
+
+/** Delete a release after an explicit confirmation (destructive, irreversible). */
+export async function runReleaseDelete(
+  client: FlotaClient,
+  id: string,
+  confirm: { confirm: (id: string, version: string) => Promise<boolean> },
+  printOpts: PrintOptions,
+): Promise<{ deleted: boolean }> {
+  try {
+    const { release } = await client.getRelease(id);
+    const ok = await confirm.confirm(id, release.version);
+    if (!ok) {
+      const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+      sink('delete cancelled — nothing changed');
+      return { deleted: false };
+    }
+    await client.deleteRelease(id);
+    if (!printOpts.json) {
+      const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+      sink(`deleted release ${id} (${release.version})`);
+    } else {
+      printJson({ deleted: true }, printOpts);
+    }
+    return { deleted: true };
   } catch (err) {
     throw toCliError(err);
   }
@@ -70,10 +210,16 @@ export interface PublishChoice {
   confirm: (releaseId: string, version: string) => Promise<boolean>;
 }
 
+/** Pure: hex sha256 of a byte buffer — pins artifact integrity at upload. */
+export function sha256Hex(data: Uint8Array): string {
+  return createHash('sha256').update(data).digest('hex');
+}
+
 /**
  * Orchestrate draft → presigned PUTs (via the SDK's uploadRelease, which
  * streams the file bytes through its own fetch) → complete-upload →, only
- * after an explicit yes, publish.
+ * after an explicit yes, publish. Each file's sha256 is computed here and
+ * sent in the ArtifactInput so the server can pin integrity at upload.
  */
 export async function runReleaseUpload(
   client: FlotaClient,
@@ -87,13 +233,18 @@ export async function runReleaseUpload(
   try {
     progress.onStage?.('draft');
     const files = [];
+    const hashes: Array<{ filename: string; sha256: string; size: number }> = [];
     for (const f of plan.files) {
       const data = await readFile(f.path);
+      const bytes = new Uint8Array(data);
+      const sha256 = sha256Hex(bytes);
       files.push({
         filename: basename(f.path),
         kind: f.kind,
-        data: new Uint8Array(data),
+        sha256,
+        data: bytes,
       });
+      hashes.push({ filename: basename(f.path), sha256, size: bytes.byteLength });
     }
 
     const { created, completed } = await client.uploadRelease(org, app, {
@@ -108,6 +259,9 @@ export async function runReleaseUpload(
     if (!printOpts.json) {
       const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
       sink(`draft ${created.id} accepted — ${completed.complete ? 'all artifacts stored' : 'storage verification pending'}`);
+      for (const h of hashes) {
+        sink(`  ${h.filename}  ${h.size} bytes  sha256:${h.sha256}`);
+      }
     }
 
     const doPublish = await publish.confirm(created.id, plan.version);
