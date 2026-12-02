@@ -5,6 +5,7 @@
  */
 
 import { ApiError, buildUrl, parseJsonBody, type FetchLike } from './http.js';
+import { MemoryStorageAdapter, resolveCacheKey, type ResolveStorageAdapter } from './storage.js';
 import type { ResolveConflictBody, ResolveParams, ResolveResponse } from './types.js';
 
 export const APP_KEY_HEADER = 'X-FloTA-App-Key';
@@ -15,6 +16,15 @@ export interface DeviceClientOptions {
   appKey: string;
   appSlug: string;
   fetchImpl?: FetchLike;
+  /**
+   * Persistent store for the per-channel resolve cache. Default: in-memory
+   * only. Pass AsyncStorage on React Native so the offline fallback
+   * survives an app restart. Storage failures surface through
+   * `onStorageError` and degrade to network-only — they never fail a resolve.
+   */
+  storage?: ResolveStorageAdapter;
+  /** Surfaced when the storage adapter fails to read or write. */
+  onStorageError?: (err: unknown) => void;
 }
 
 /** Thrown when the network is down and no cached resolve response exists. */
@@ -46,23 +56,71 @@ export function verifyBundleIntegrity(data: ArrayBuffer, expectedSha256: string)
   return sha256Hex(data).then((hex) => hex === expectedSha256.toLowerCase());
 }
 
+/** Thrown when fetched bytes do not match the resolve response's `integrity.sha256`. */
+export class IntegrityMismatchError extends Error {
+  readonly response: ResolveResponse;
+  readonly actualSha256: string;
+
+  constructor(response: ResolveResponse, actualSha256: string) {
+    super(`bundle integrity mismatch for release ${response.release}`);
+    this.name = 'IntegrityMismatchError';
+    this.response = response;
+    this.actualSha256 = actualSha256;
+  }
+}
+
+/**
+ * Pure: structural guard for entries read back from a storage adapter —
+ * persisted data can be stale, corrupt, or from an older SDK, and must
+ * never be served as a resolve response unchecked.
+ */
+export function isResolveResponse(value: unknown): value is ResolveResponse {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  const integrity = v.integrity as Record<string, unknown> | undefined;
+  const cache = v.cache as Record<string, unknown> | undefined;
+  return (
+    typeof v.app === 'string' &&
+    typeof v.release === 'string' &&
+    typeof v.channel === 'string' &&
+    typeof v.entry === 'string' &&
+    typeof integrity?.sha256 === 'string' &&
+    typeof cache?.maxAgeSec === 'number'
+  );
+}
+
 export class DeviceClient {
   private readonly baseUrl: string;
   private readonly appKey: string;
   private readonly appSlug: string;
   private readonly fetchImpl: FetchLike;
   private readonly cache = new Map<string, ResolveResponse>();
+  private readonly storage: ResolveStorageAdapter;
+  private readonly onStorageError: (err: unknown) => void;
 
   constructor(opts: DeviceClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/$/, '');
     this.appKey = opts.appKey;
     this.appSlug = opts.appSlug;
     this.fetchImpl = opts.fetchImpl ?? ((input, init) => fetch(input, init));
+    this.storage = opts.storage ?? new MemoryStorageAdapter();
+    this.onStorageError = opts.onStorageError ?? ((err) => console.warn('[flota] resolve cache storage failed:', err));
   }
 
   /** The last successful resolve per channel — hydrate RN storage from this. */
   cachedResolve(channel = 'production'): ResolveResponse | undefined {
     return this.cache.get(channel);
+  }
+
+  /**
+   * Load the persisted resolve for a channel from storage into the
+   * in-memory cache, so the synchronous `cachedResolve` sees it. Returns
+   * the hydrated response, if any.
+   */
+  async hydrate(channel = 'production'): Promise<ResolveResponse | undefined> {
+    const stored = await this.readStored(channel);
+    if (stored) this.cache.set(channel, stored);
+    return stored;
   }
 
   /**
@@ -89,11 +147,19 @@ export class DeviceClient {
       parsed = await this.getJson(url);
     } catch (err) {
       if (err instanceof ApiError) throw err;
-      const cached = this.cache.get(channel);
-      if (cached) return cached;
+      const memory = this.cache.get(channel);
+      if (memory) return memory;
+      // Nothing in memory (fresh process): the persisted cache is what
+      // makes the offline fallback survive a restart.
+      const stored = await this.readStored(channel);
+      if (stored) {
+        this.cache.set(channel, stored);
+        return stored;
+      }
       throw new OfflineError(channel, err);
     }
     this.cache.set(channel, parsed);
+    await this.persist(channel, parsed);
     return parsed;
   }
 
@@ -126,9 +192,9 @@ export class DeviceClient {
   /** Verify fetched bytes against the resolve response's `integrity.sha256`. */
   async fetchVerifiedBundle(response: ResolveResponse): Promise<ArrayBuffer> {
     const data = await this.fetchBundle(response.entry);
-    const ok = await verifyBundleIntegrity(data, response.integrity.sha256);
-    if (!ok) {
-      throw new Error(`bundle integrity mismatch for release ${response.release}`);
+    const actual = await sha256Hex(data);
+    if (actual !== response.integrity.sha256.toLowerCase()) {
+      throw new IntegrityMismatchError(response, actual);
     }
     return data;
   }
@@ -156,5 +222,29 @@ export class DeviceClient {
     const parsed = parseJsonBody(text);
     if (!res.ok) throw new ApiError(res.status, parsed);
     return parsed as ResolveResponse;
+  }
+
+  /** Read one channel's persisted resolve; corrupt or unreadable entries count as absent. */
+  private async readStored(channel: string): Promise<ResolveResponse | undefined> {
+    try {
+      const raw = await this.storage.getItem(resolveCacheKey(this.appSlug, channel));
+      if (raw === null) return undefined;
+      const parsed = JSON.parse(raw) as unknown;
+      if (isResolveResponse(parsed)) return parsed;
+      this.onStorageError(new Error(`stored resolve for channel "${channel}" has an unexpected shape; ignoring`));
+      return undefined;
+    } catch (err) {
+      // A broken cache must never break a resolve — surface and degrade.
+      this.onStorageError(err);
+      return undefined;
+    }
+  }
+
+  private async persist(channel: string, response: ResolveResponse): Promise<void> {
+    try {
+      await this.storage.setItem(resolveCacheKey(this.appSlug, channel), JSON.stringify(response));
+    } catch (err) {
+      this.onStorageError(err);
+    }
   }
 }

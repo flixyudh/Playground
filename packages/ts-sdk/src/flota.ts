@@ -1,13 +1,29 @@
 /**
  * createFlota — the one-line host-app setup from the spec's sdks-cli section:
  * resolve → register remote → load module → report events.
+ *
+ * Lifecycle events (T5) are automatic and opt-outable: `open` fires once at
+ * setup; `download` and `install` fire once per release inside the resolver
+ * flow (deduped by release id, so Re.Pack calling the resolver twice for the
+ * same load never double-reports).
  */
 
 import { AnalyticsReporter, type ReporterOptions } from './analytics.js';
 import { DeviceClient } from './device.js';
+import type { EventType } from './types.js';
 import type { FetchLike } from './http.js';
-import { createScriptResolver, type ScriptResolver } from './repack.js';
+import { createScriptResolver, type ScriptResolver, type VerifyOptions } from './repack.js';
+import type { ResolveStorageAdapter } from './storage.js';
 import type { DeviceEventInput, ResolveParams, ResolveResponse } from './types.js';
+
+export interface AutoEventsOptions {
+  /** Track `open` once when createFlota runs. Default true. */
+  open?: boolean;
+  /** Track `download` when the resolver first resolves a release. Default true. */
+  download?: boolean;
+  /** Track `install` after `download` for the same release load. Default true. */
+  install?: boolean;
+}
 
 export interface FlotaOptions {
   serverUrl: string;
@@ -17,6 +33,14 @@ export interface FlotaOptions {
   channel?: string;
   reporter?: Partial<Pick<ReporterOptions, 'flushIntervalMs' | 'maxBatchSize' | 'maxRetries' | 'backoffBaseMs' | 'onError'>>;
   fetchImpl?: FetchLike;
+  /** Persistent resolve cache — pass AsyncStorage on React Native (see storage.ts). */
+  storage?: ResolveStorageAdapter;
+  /** Surfaced when the resolve-cache storage adapter fails. */
+  onStorageError?: (err: unknown) => void;
+  /** Optional integrity verification of the container script in the resolver (see repack.ts). */
+  verify?: boolean | VerifyOptions;
+  /** Auto lifecycle events; every event can be opted out individually. */
+  autoEvents?: AutoEventsOptions;
 }
 
 export interface FlotaRuntime {
@@ -39,6 +63,8 @@ export function createFlota(opts: FlotaOptions): FlotaRuntime {
     appKey: opts.appKey,
     appSlug: opts.appSlug,
     fetchImpl: opts.fetchImpl,
+    storage: opts.storage,
+    onStorageError: opts.onStorageError,
   });
   const reporter = new AnalyticsReporter({
     send: (events) => {
@@ -60,6 +86,19 @@ export function createFlota(opts: FlotaOptions): FlotaRuntime {
     },
     ...opts.reporter,
   });
+  const autoEvents = { open: true, download: true, install: true, ...opts.autoEvents };
+  if (autoEvents.open) reporter.track({ type: 'open' });
+  const loadedReleases = new Set<string>();
+  const onResolved = (response: ResolveResponse): void => {
+    // One download/install pair per release load, not per resolver call.
+    if (loadedReleases.has(response.release)) return;
+    loadedReleases.add(response.release);
+    const track = (type: EventType): void => {
+      reporter.track({ type, release_id: response.release });
+    };
+    if (autoEvents.download) track('download');
+    if (autoEvents.install) track('install');
+  };
   return {
     device,
     reporter,
@@ -67,6 +106,8 @@ export function createFlota(opts: FlotaOptions): FlotaRuntime {
     scriptResolver: createScriptResolver(device, {
       remoteName: opts.appSlug,
       channel: opts.channel,
+      verify: opts.verify,
+      onResolved,
     }),
     track: (event) => reporter.track(event),
     flush: () => reporter.flush(),

@@ -77,6 +77,8 @@ export interface Release extends Timestamped {
   published_at: string | null;
   rolled_back_at: string | null;
   created_by: string | null;
+  /** Set on releases created by promote: the release this one was promoted from. */
+  promoted_from_release_id?: string | null;
 }
 
 export interface ReleaseArtifact extends Timestamped {
