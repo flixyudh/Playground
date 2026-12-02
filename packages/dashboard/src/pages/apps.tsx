@@ -15,7 +15,6 @@ export function AppsListPage() {
   return (
     <div className="space-y-6">
       <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-slate-900">Apps</h1>
         <Button onClick={() => setCreating(true)}>Register app</Button>
       </header>
       {apps.isPending ? (

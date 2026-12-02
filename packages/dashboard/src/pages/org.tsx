@@ -21,7 +21,6 @@ export function DashboardHome() {
   if (list.length === 0) {
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-semibold text-slate-900">Welcome to FLOTA</h1>
         <EmptyState
           title="No organizations yet"
           hint="An organization is the tenant that holds your apps, releases, and members. Create one first, then register a host or mini app inside it."
@@ -43,7 +42,6 @@ function OrgSummaries({ orgs }: { orgs: string[] }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-slate-900">Dashboard</h1>
         <Button onClick={() => setCreating(true)}>New organization</Button>
       </div>
       {appsResult.isPending ? (
@@ -133,7 +131,6 @@ export function OrgOverview() {
   return (
     <div className="space-y-6">
       <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-slate-900">{orgResult.data.org.name}</h1>
         <Link to={`/${org}/members`} className="text-sm text-indigo-600 hover:underline">Manage members</Link>
       </header>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -197,7 +194,6 @@ export function MembersPage() {
   return (
     <div className="space-y-6">
       <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-slate-900">Members</h1>
         <Button onClick={() => setInviteOpen(true)}>Invite by email</Button>
       </header>
       {error ? <Alert>{error}</Alert> : null}
@@ -331,7 +327,6 @@ export function TokensPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-semibold text-slate-900">API tokens</h1>
       {error ? <Alert>{error}</Alert> : null}
       {plaintext ? (
         <Alert tone="success">
