@@ -1,6 +1,6 @@
 # Full local stack: PostgreSQL + RustFS + the FLOTA API serving the dashboard.
 # `docker compose up -d` brings up everything at one URL:
-# http://localhost:8080 — dashboard, API, and swagger.
+# http://localhost:8080 — dashboard, API, and swagger (FLOTA_ENABLE_SWAGGER=true).
 # Host-run development (pnpm go:run + pnpm dashboard) still works: the postgres
 # and rustfs services alone are what `docker compose up -d postgres rustfs` needs.
 
@@ -58,6 +58,8 @@ services:
       FLOTA_S3_BUCKET: flota
       FLOTA_JWT_SECRET: dev-only-secret-change-me
       FLOTA_BASE_URL: http://localhost:8080
+      # Swagger UI is dev-only; production compose omits it.
+      FLOTA_ENABLE_SWAGGER: "true"
     ports:
       - "8080:8080"
 
