@@ -216,6 +216,25 @@ definitions:
     x-enum-varnames:
     - RuntimeJSC
     - RuntimeHermes
+  flota_server_internal_domain.Session:
+    properties:
+      created_at:
+        type: string
+      expires_at:
+        type: string
+      id:
+        type: string
+      ip:
+        type: string
+      revoked_at:
+        type: string
+      updated_at:
+        type: string
+      user_agent:
+        type: string
+      user_id:
+        type: string
+    type: object
   server_internal_api.ResolveCache:
     properties:
       maxAgeSec:
@@ -386,6 +405,40 @@ definitions:
         description: shown exactly once
         type: string
     type: object
+  server_internal_api.deviceListResponse:
+    properties:
+      devices:
+        items:
+          $ref: '#/definitions/server_internal_api.deviceRow'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
+    type: object
+  server_internal_api.deviceRow:
+    properties:
+      app_id:
+        type: string
+      first_seen_at:
+        type: string
+      id:
+        type: string
+      last_release_version:
+        type: string
+      last_seen_at:
+        type: string
+      model:
+        type: string
+      org_id:
+        type: string
+      os_version:
+        type: string
+      platform:
+        type: string
+    type: object
   server_internal_api.ingestReq:
     properties:
       events:
@@ -491,6 +544,34 @@ definitions:
     required:
     - new_password
     - token
+    type: object
+  server_internal_api.sessionListResponse:
+    properties:
+      sessions:
+        items:
+          $ref: '#/definitions/server_internal_api.sessionRow'
+        type: array
+    type: object
+  server_internal_api.sessionRow:
+    properties:
+      created_at:
+        type: string
+      current:
+        type: boolean
+      expires_at:
+        type: string
+      id:
+        type: string
+      ip:
+        type: string
+      revoked_at:
+        type: string
+      updated_at:
+        type: string
+      user_agent:
+        type: string
+      user_id:
+        type: string
     type: object
   server_internal_api.tokenReq:
     properties:
@@ -736,6 +817,44 @@ paths:
       summary: Current user and memberships
       tags:
       - auth
+  /api/v1/me/sessions:
+    get:
+      description: Includes every live and revoked session for the authenticated user;
+        the current one is flagged.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server_internal_api.sessionListResponse'
+      summary: List the caller's sessions
+      tags:
+      - sessions
+  /api/v1/me/sessions/{id}:
+    delete:
+      description: 'Metadata-only: the session row is stamped revoked; the next authenticated
+        request on it fails. Sessions belonging to other users 404.'
+      parameters:
+      - description: Session id
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.Session'
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Revoke one of the caller's sessions
+      tags:
+      - sessions
   /api/v1/orgs:
     get:
       produces:
@@ -944,6 +1063,10 @@ paths:
         in: query
         name: by
         type: string
+      - description: Restrict to events attributed to releases on this channel
+        in: query
+        name: channel
+        type: string
       produces:
       - application/json
       responses:
@@ -993,6 +1116,36 @@ paths:
       summary: Mint or rotate the app's device key (admin); plaintext shown once
       tags:
       - apps
+  /api/v1/orgs/{slug}/apps/{app}/devices:
+    get:
+      description: Devices are upserted by resolve (touchDevice). Each row carries
+        the release version of the device's most recent analytics event that was attributed
+        to a release; unattributed events leave it empty.
+      parameters:
+      - description: Page size (1..200, default 50)
+        in: query
+        name: limit
+        type: integer
+      - description: Page offset (default 0)
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server_internal_api.deviceListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: List an app's devices (paginated)
+      tags:
+      - inventory
   /api/v1/orgs/{slug}/apps/{app}/releases:
     get:
       produces:

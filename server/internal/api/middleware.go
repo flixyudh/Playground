@@ -17,6 +17,7 @@ const (
 	ctxMembership = "auth.membership"
 	ctxOrg        = "auth.org"
 	ctxApp        = "device.app"
+	ctxSession    = "auth.session"
 )
 
 // requireUser authenticates via http-only access-JWT cookie (dashboard/CLI)
@@ -65,6 +66,9 @@ func (d Deps) requireUser() gin.HandlerFunc {
 			return
 		}
 		c.Set(ctxUser, &user)
+		// Cookie auth has a session row behind it; the sessions API flags it
+		// as current. Bearer API-token callers have no session.
+		c.Set(ctxSession, &session)
 		c.Next()
 	}
 }

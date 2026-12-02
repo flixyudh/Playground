@@ -42,6 +42,8 @@ func New(d Deps) *gin.Engine {
 
 	// Authenticated user surface.
 	api.GET("/me", d.requireUser(), d.handleMe)
+	api.GET("/me/sessions", d.requireUser(), d.handleListSessions)
+	api.DELETE("/me/sessions/:id", d.requireUser(), d.handleRevokeSession)
 	authedAuth := api.Group("/auth")
 	authedAuth.Use(d.requireUser())
 	{
@@ -96,6 +98,7 @@ func New(d Deps) *gin.Engine {
 
 			apps.GET("/:app/channels", d.handleListChannels)
 			apps.POST("/:app/channels", d.requireMember(domain.PermManageApps), d.handleCreateChannel)
+			apps.GET("/:app/devices", d.handleListDevices)
 
 			releases := apps.Group("/:app/releases")
 			{

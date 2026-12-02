@@ -81,6 +81,7 @@ export interface Release extends Timestamped {
   mf_manifest_key: string;
   published_at: string | null;
   rolled_back_at: string | null;
+  promoted_from_release_id: string | null;
   created_by: string | null;
 }
 
@@ -121,6 +122,41 @@ export interface AggRow {
   bucket: string;
   group: string;
   count: number;
+}
+
+// GET /orgs/:slug/apps/:app/devices → 200 (paginated)
+export interface Device extends Timestamped {
+  platform: string;
+  model: string;
+  os_version: string;
+  first_seen_at: string;
+  last_seen_at: string;
+  // Release version of the device's most recent attributed analytics event.
+  last_release_version: string | null;
+}
+
+export interface DeviceList {
+  devices: Device[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+// GET /me/sessions → 200 (DELETE /me/sessions/:id → 200)
+export interface SessionInfo {
+  id: string;
+  user_agent: string;
+  ip: string;
+  created_at: string;
+  updated_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  // The caller's own session (cookie auth only).
+  current: boolean;
+}
+
+export interface SessionList {
+  sessions: SessionInfo[];
 }
 
 // GET /me → 200

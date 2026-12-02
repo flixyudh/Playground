@@ -132,7 +132,10 @@ func ValidBucket(b string) bool {
 
 // Aggregate groups one metric over a time range. groupBy buckets by hour or
 // day (date_trunc); by splits rows per release, platform, or app version.
-func Aggregate(db *gorm.DB, appID uuid.UUID, metric, bucket, by string, from, to time.Time) ([]AggRow, error) {
+// channel optionally scopes the rows to events attributed to releases on
+// that channel — events without a release (or on other channels) are
+// excluded, so an environment's numbers never include another environment's.
+func Aggregate(db *gorm.DB, appID uuid.UUID, metric, bucket, by, channel string, from, to time.Time) ([]AggRow, error) {
 	var groupExpr string
 	switch by {
 	case "release":
@@ -152,11 +155,15 @@ func Aggregate(db *gorm.DB, appID uuid.UUID, metric, bucket, by string, from, to
 	if bucket == "hour" {
 		format = `YYYY-MM-DD"T"HH24:MI`
 	}
-	err := db.Model(&domain.AnalyticsEvent{}).
+	query := db.Model(&domain.AnalyticsEvent{}).
 		Select(fmt.Sprintf(
 			`to_char(date_trunc('%s', occurred_at), '%s') AS bucket, COALESCE(%s, 'none') AS "group", COUNT(*) AS count`,
 			bucket, format, groupExpr)).
-		Where("app_id = ? AND event = ? AND occurred_at BETWEEN ? AND ?", appID, metric, from, to).
+		Where("app_id = ? AND event = ? AND occurred_at BETWEEN ? AND ?", appID, metric, from, to)
+	if channel != "" {
+		query = query.Where("release_id IN (SELECT id FROM releases WHERE app_id = ? AND release_channel = ?)", appID, channel)
+	}
+	err := query.
 		Group("bucket, \"group\"").
 		Order("bucket, \"group\"").
 		Scan(&rows).Error

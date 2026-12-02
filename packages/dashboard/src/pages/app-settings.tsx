@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { appService } from '../api/services/apps';
 import { useAuthStore } from '../stores/auth';
 import { canPerform } from '../lib/roles';
+import { groupChannelsByEnvironment } from '../lib/environments';
 import { Alert, Button, Card, EmptyState, Field, Input, Spinner } from '../components/ui';
 import { toApiError } from '../api/client';
 
@@ -61,14 +62,23 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
         ) : (channels.data ?? []).length === 0 ? (
           <p className="text-sm text-slate-500">No channels — publishing creates the release's channel automatically.</p>
         ) : (
-          <ul className="mt-2 divide-y text-sm">
-            {(channels.data ?? []).map((c) => (
-              <li key={c.id} className="flex items-center justify-between py-1.5">
-                <span className="font-medium">{c.name}</span>
-                <span className="text-xs text-slate-500">{c.target_release_id ? 'targeting a release' : 'no target yet'}</span>
-              </li>
+          <div className="mt-2 space-y-3 text-sm">
+            {groupChannelsByEnvironment(channels.data ?? []).map((group) => (
+              <div key={group.environment ?? 'custom'} data-testid="channel-group">
+                <p className="text-xs font-medium uppercase text-slate-500">
+                  {group.environment ?? 'Custom channels'}
+                </p>
+                <ul className="divide-y">
+                  {group.channels.map((c) => (
+                    <li key={c.id} className="flex items-center justify-between py-1.5">
+                      <span className="font-medium">{c.name}</span>
+                      <span className="text-xs text-slate-500">{c.target_release_id ? 'targeting a release' : 'no target yet'}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
         <form className="mt-3 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (channelName.trim()) addChannel.mutate(); }}>
           <Field label="New channel name">

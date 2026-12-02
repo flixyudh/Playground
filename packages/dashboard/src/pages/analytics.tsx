@@ -5,21 +5,25 @@ import { mapAnalyticsRows, METRIC_LABELS, LineChart, BarChart, Legend } from '..
 import { Alert, EmptyState, Spinner } from '../components/ui';
 import { toApiError } from '../api/client';
 import type { AnalyticsMetric } from '../api/types';
+import type { Environment } from '../lib/environments';
 
-const METRICS = ['open', 'download', 'install', 'rollback'] as const satisfies readonly AnalyticsMetric[];
+const METRICS = ['open', 'download', 'install', 'rollback', 'resolve_miss'] as const satisfies readonly AnalyticsMetric[];
 const GROUP_BY = ['release', 'platform', 'version'] as const;
 
 // Metric tabs, date range, group-by; line + bar over the same data. While a
-// new range fetches, the last fetched frame stays on screen.
-export function AnalyticsPanel({ org, appSlug }: { org: string; appSlug: string }) {
+// new range fetches, the last fetched frame stays on screen. An environment
+// (from the app-detail switcher) scopes every metric to events attributed
+// to releases on that environment's channel.
+export function AnalyticsPanel({ org, appSlug, env = 'all' }: { org: string; appSlug: string; env?: Environment | 'all' }) {
   const [metric, setMetric] = useState<AnalyticsMetric>('open');
   const [days, setDays] = useState(7);
   const [by, setBy] = useState<(typeof GROUP_BY)[number]>('platform');
 
   const to = new Date();
   const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000);
+  const channel = env === 'all' ? undefined : env;
   const query = useQuery({
-    queryKey: ['analytics', org, appSlug, metric, days, by],
+    queryKey: ['analytics', org, appSlug, metric, days, by, channel ?? 'all'],
     queryFn: () =>
       appService.analytics(org, appSlug, {
         metric,
@@ -27,6 +31,7 @@ export function AnalyticsPanel({ org, appSlug }: { org: string; appSlug: string 
         to: to.toISOString(),
         groupBy: days <= 2 ? 'hour' : 'day',
         by,
+        channel,
       }),
     placeholderData: keepPreviousData,
   });

@@ -26,6 +26,10 @@ export const releaseService = {
   completeUpload: (id: string): Promise<void> => api.post(`/releases/${id}/complete-upload`).then(() => undefined),
   publish: (id: string): Promise<Release> => api.post<Release>(`/releases/${id}/publish`).then((r) => r.data),
   rollback: (id: string): Promise<Release> => api.post<Release>(`/releases/${id}/rollback`).then((r) => r.data),
+  // Promote to a later environment: new release row in the target channel
+  // sharing the source artifacts, promoted_from_release_id recorded.
+  promote: (org: string, app: string, id: string, to: string): Promise<Release> =>
+    api.post<Release>(`/orgs/${org}/apps/${app}/releases/${id}/promote`, { to }).then((r) => r.data),
   delete: (id: string): Promise<void> => api.delete(`/releases/${id}`).then(() => undefined),
 };
 
