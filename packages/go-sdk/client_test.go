@@ -377,8 +377,9 @@ func TestReporterRetriesFailedBatch(t *testing.T) {
 		}
 		mu.Lock()
 		attempts = append(attempts, ids)
+		failing := fail
 		mu.Unlock()
-		if fail {
+		if failing {
 			w.WriteHeader(500)
 			fmt.Fprint(w, `{"error":"internal error"}`)
 			return
@@ -409,7 +410,6 @@ func TestReporterRetriesFailedBatch(t *testing.T) {
 	if err := r.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
-
 	mu.Lock()
 	defer mu.Unlock()
 	if len(attempts) < 2 {
