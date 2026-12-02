@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lib/pq"
-	"gorm.io/gorm"
 	"gorm.io/datatypes"
+	"gorm.io/gorm"
 )
 
 // Common model fields: UUIDv7 PK minted application-side.
@@ -19,9 +19,9 @@ type Base struct {
 
 type User struct {
 	Base
-	Email           string `gorm:"uniqueIndex;size:320" json:"email"`
-	Name            string `json:"name"`
-	PasswordHash    string `json:"-"`
+	Email           string     `gorm:"uniqueIndex;size:320" json:"email"`
+	Name            string     `json:"name"`
+	PasswordHash    string     `json:"-"`
 	EmailVerifiedAt *time.Time `json:"email_verified_at"`
 }
 
@@ -85,14 +85,14 @@ type Session struct {
 
 type APIToken struct {
 	Base
-	UserID     uuid.UUID  `gorm:"type:uuid" json:"user_id"`
-	OrgID      uuid.UUID  `gorm:"type:uuid" json:"org_id"`
-	Name       string     `json:"name"`
-	TokenHash  string     `gorm:"uniqueIndex" json:"-"`
-	Prefix     string     `json:"prefix"`
+	UserID     uuid.UUID      `gorm:"type:uuid" json:"user_id"`
+	OrgID      uuid.UUID      `gorm:"type:uuid" json:"org_id"`
+	Name       string         `json:"name"`
+	TokenHash  string         `gorm:"uniqueIndex" json:"-"`
+	Prefix     string         `json:"prefix"`
 	Scopes     pq.StringArray `gorm:"type:text[]" json:"scopes"`
-	LastUsedAt *time.Time `json:"last_used_at"`
-	RevokedAt  *time.Time `json:"revoked_at"`
+	LastUsedAt *time.Time     `json:"last_used_at"`
+	RevokedAt  *time.Time     `json:"revoked_at"`
 }
 
 type AppKind string
@@ -116,11 +116,11 @@ type App struct {
 type ReleaseStatus string
 
 const (
-	ReleaseDraft     ReleaseStatus = "draft"
-	ReleasePublished ReleaseStatus = "published"
+	ReleaseDraft      ReleaseStatus = "draft"
+	ReleasePublished  ReleaseStatus = "published"
 	ReleaseSuperseded ReleaseStatus = "superseded"
 	ReleaseRolledBack ReleaseStatus = "rolled_back"
-	ReleaseDeleted   ReleaseStatus = "deleted"
+	ReleaseDeleted    ReleaseStatus = "deleted"
 )
 
 type Platform string
@@ -139,16 +139,17 @@ const (
 
 type Release struct {
 	Base
-	AppID          uuid.UUID     `gorm:"type:uuid" json:"app_id"`
-	Version        string        `json:"version"`
-	Platform       Platform      `json:"platform"`
-	Runtime        Runtime       `json:"runtime"`
-	Status         ReleaseStatus `json:"status"`
-	ReleaseChannel string        `json:"release_channel"`
-	MFManifestKey  string        `json:"mf_manifest_key"`
-	PublishedAt    *time.Time    `json:"published_at"`
-	RolledBackAt   *time.Time    `json:"rolled_back_at"`
-	CreatedBy      *uuid.UUID    `gorm:"type:uuid" json:"created_by"`
+	AppID                 uuid.UUID     `gorm:"type:uuid" json:"app_id"`
+	Version               string        `json:"version"`
+	Platform              Platform      `json:"platform"`
+	Runtime               Runtime       `json:"runtime"`
+	Status                ReleaseStatus `json:"status"`
+	ReleaseChannel        string        `json:"release_channel"`
+	MFManifestKey         string        `json:"mf_manifest_key"`
+	PublishedAt           *time.Time    `json:"published_at"`
+	RolledBackAt          *time.Time    `json:"rolled_back_at"`
+	PromotedFromReleaseID *uuid.UUID    `gorm:"type:uuid" json:"promoted_from_release_id"`
+	CreatedBy             *uuid.UUID    `gorm:"type:uuid" json:"created_by"`
 }
 
 type ArtifactKind string
@@ -171,17 +172,55 @@ type ReleaseArtifact struct {
 
 type Channel struct {
 	Base
-	AppID           uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_channel_app_name" json:"app_id"`
-	Name            string    `gorm:"uniqueIndex:idx_channel_app_name" json:"name"`
+	AppID           uuid.UUID  `gorm:"type:uuid;uniqueIndex:idx_channel_app_name" json:"app_id"`
+	Name            string     `gorm:"uniqueIndex:idx_channel_app_name" json:"name"`
 	TargetReleaseID *uuid.UUID `gorm:"type:uuid" json:"target_release_id"`
+}
+
+// Environments are reserved channel namespaces, auto-provisioned per app at
+// creation and backfilled by migration 000002. Custom channels may exist
+// alongside them; these three names cannot be created manually.
+const (
+	EnvStaging    = "staging"
+	EnvBeta       = "beta"
+	EnvProduction = "production"
+)
+
+// Environments is the fixed promote order, earliest to latest.
+var Environments = []string{EnvStaging, EnvBeta, EnvProduction}
+
+// IsEnvironment reports whether name is one of the reserved environment
+// channel names.
+func IsEnvironment(name string) bool {
+	switch name {
+	case EnvStaging, EnvBeta, EnvProduction:
+		return true
+	}
+	return false
+}
+
+// MissingEnvChannels returns the environment channels an app still needs,
+// given the names it already has.
+func MissingEnvChannels(existing []string) []string {
+	have := make(map[string]bool, len(existing))
+	for _, n := range existing {
+		have[n] = true
+	}
+	missing := []string{}
+	for _, env := range Environments {
+		if !have[env] {
+			missing = append(missing, env)
+		}
+	}
+	return missing
 }
 
 // Event names for the analytics stream.
 const (
-	EventOpen       = "open"
-	EventDownload   = "download"
-	EventInstall    = "install"
-	EventRollback   = "rollback"
+	EventOpen        = "open"
+	EventDownload    = "download"
+	EventInstall     = "install"
+	EventRollback    = "rollback"
 	EventResolveMiss = "resolve_miss"
 )
 
@@ -212,19 +251,19 @@ type Device struct {
 	LastSeenAt  time.Time `json:"last_seen_at"`
 }
 
-func (u *User) BeforeCreate(tx *gorm.DB) error { return ensureID(&u.ID) }
-func (o *Organization) BeforeCreate(tx *gorm.DB) error { return ensureID(&o.ID) }
-func (m *Membership) BeforeCreate(tx *gorm.DB) error { return ensureID(&m.ID) }
-func (i *Invitation) BeforeCreate(tx *gorm.DB) error { return ensureID(&i.ID) }
+func (u *User) BeforeCreate(tx *gorm.DB) error              { return ensureID(&u.ID) }
+func (o *Organization) BeforeCreate(tx *gorm.DB) error      { return ensureID(&o.ID) }
+func (m *Membership) BeforeCreate(tx *gorm.DB) error        { return ensureID(&m.ID) }
+func (i *Invitation) BeforeCreate(tx *gorm.DB) error        { return ensureID(&i.ID) }
 func (v *EmailVerification) BeforeCreate(tx *gorm.DB) error { return ensureID(&v.ID) }
-func (p *PasswordReset) BeforeCreate(tx *gorm.DB) error { return ensureID(&p.ID) }
-func (s *Session) BeforeCreate(tx *gorm.DB) error { return ensureID(&s.ID) }
-func (t *APIToken) BeforeCreate(tx *gorm.DB) error { return ensureID(&t.ID) }
-func (a *App) BeforeCreate(tx *gorm.DB) error { return ensureID(&a.ID) }
-func (r *Release) BeforeCreate(tx *gorm.DB) error { return ensureID(&r.ID) }
-func (ra *ReleaseArtifact) BeforeCreate(tx *gorm.DB) error { return ensureID(&ra.ID) }
-func (c *Channel) BeforeCreate(tx *gorm.DB) error { return ensureID(&c.ID) }
-func (d *Device) BeforeCreate(tx *gorm.DB) error { return ensureID(&d.ID) }
+func (p *PasswordReset) BeforeCreate(tx *gorm.DB) error     { return ensureID(&p.ID) }
+func (s *Session) BeforeCreate(tx *gorm.DB) error           { return ensureID(&s.ID) }
+func (t *APIToken) BeforeCreate(tx *gorm.DB) error          { return ensureID(&t.ID) }
+func (a *App) BeforeCreate(tx *gorm.DB) error               { return ensureID(&a.ID) }
+func (r *Release) BeforeCreate(tx *gorm.DB) error           { return ensureID(&r.ID) }
+func (ra *ReleaseArtifact) BeforeCreate(tx *gorm.DB) error  { return ensureID(&ra.ID) }
+func (c *Channel) BeforeCreate(tx *gorm.DB) error           { return ensureID(&c.ID) }
+func (d *Device) BeforeCreate(tx *gorm.DB) error            { return ensureID(&d.ID) }
 
 // ensureID mints a UUIDv7 primary key when the application has not set one.
 func ensureID(id *uuid.UUID) error {

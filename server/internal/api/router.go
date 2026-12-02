@@ -101,6 +101,7 @@ func New(d Deps) *gin.Engine {
 			{
 				releases.GET("", d.handleListReleases)
 				releases.POST("", d.requireMember(domain.PermUploadDraft), d.handleCreateRelease)
+				releases.POST("/:id/promote", d.requireMember(domain.PermPublishRelease), d.handlePromote)
 			}
 			apps.GET("/:app/analytics", d.handleAppAnalytics)
 		}

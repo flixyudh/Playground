@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"flota/server/internal/auth"
 	"flota/server/internal/domain"
@@ -45,7 +46,20 @@ func (d Deps) handleCreateApp(c *gin.Context) {
 		OrgID: ctx.Org.ID, Name: req.Name, Slug: slug,
 		Kind: domain.AppKind(req.Kind), BundleID: req.BundleID, MinHostVersion: minHost,
 	}
-	if err := d.DB.Create(&app).Error; err != nil {
+	err := d.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&app).Error; err != nil {
+			return err
+		}
+		// Environment channels are part of the app model: every app is born
+		// with staging/beta/production (migration 000002 backfills existing apps).
+		for _, name := range domain.MissingEnvChannels(nil) {
+			if err := tx.Create(&domain.Channel{AppID: app.ID, Name: name}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		if err := d.DB.First(&domain.App{}, "org_id = ? AND slug = ?", ctx.Org.ID, slug).Error; err == nil {
 			fail(c, http.StatusConflict, "app slug already exists in this org")
 			return
@@ -197,6 +211,11 @@ func (d Deps) handleCreateChannel(c *gin.Context) {
 	var req createChannelReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	// The three environment names are reserved; every app already has them.
+	if domain.IsEnvironment(req.Name) {
+		fail(c, http.StatusConflict, "channel name "+req.Name+" is reserved for environments")
 		return
 	}
 	ch := domain.Channel{AppID: app.ID, Name: req.Name}

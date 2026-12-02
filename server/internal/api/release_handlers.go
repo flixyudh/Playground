@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -223,6 +224,111 @@ func (d Deps) handlePublish(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, rel)
+}
+
+var errAlreadyInTarget = apiError("already promoted to this environment")
+
+type promoteReq struct {
+	To string `json:"to" binding:"required"`
+}
+
+// handlePromote godoc
+//
+//	@Summary		Promote a published release to a later environment
+//	@Description	Creates a new release row in the target environment channel sharing the source artifact objects (no byte copies in storage), records promoted_from_release_id provenance, moves the target environment pointer, and supersedes its previous target. Fixed order staging → beta → production; backward and same-environment promotes are refused.
+//	@Tags			releases
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		promoteReq	true	"Target environment"
+//	@Success		201		{object}	domain.Release
+//	@Failure		409		{object}	map[string]string
+//	@Router			/api/v1/orgs/{slug}/apps/{app}/releases/{id}/promote [post]
+func (d Deps) handlePromote(c *gin.Context) {
+	ctx := orgOf(c)
+	app, ok := d.appOf(c, ctx.Org)
+	if !ok {
+		return
+	}
+	relID, _ := uuid.Parse(c.Param("id"))
+	rel := domain.Release{}
+	// Scoped to the path's app: a release id from another app is 404.
+	if err := d.DB.First(&rel, "id = ? AND app_id = ?", relID, app.ID).Error; err != nil {
+		fail(c, http.StatusNotFound, "release not found")
+		return
+	}
+	var req promoteReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	target := domain.Channel{}
+	if err := d.DB.First(&target, "app_id = ? AND name = ?", app.ID, req.To).Error; err != nil {
+		fail(c, http.StatusNotFound, "environment channel "+req.To+" does not exist")
+		return
+	}
+	if err := domain.CanPromote(&rel, req.To, true); err != nil {
+		fail(c, http.StatusConflict, err.Error())
+		return
+	}
+
+	now := timeNow()
+	// The promoted release is a new row in the target environment sharing the
+	// source's artifact objects — the S3 keys are reused, no bytes move.
+	promoted := rel
+	promoted.Base = domain.Base{}
+	promoted.ReleaseChannel = req.To
+	promoted.Status = domain.ReleasePublished
+	promoted.PublishedAt = &now
+	promoted.RolledBackAt = nil
+	promoted.PromotedFromReleaseID = &rel.ID
+
+	err := d.DB.Transaction(func(tx *gorm.DB) error {
+		// Backstop for a re-promote of the same version into the same
+		// environment: the widened unique constraint would reject it; make
+		// the conflict explicit instead.
+		dup := domain.Release{}
+		if err := tx.Where("app_id = ? AND version = ? AND platform = ? AND runtime = ? AND release_channel = ?",
+			promoted.AppID, promoted.Version, promoted.Platform, promoted.Runtime, req.To).First(&dup).Error; err == nil {
+			return fmt.Errorf("%w: release %s already exists in %s", errAlreadyInTarget, promoted.Version, req.To)
+		}
+		if err := tx.Create(&promoted).Error; err != nil {
+			return err
+		}
+		arts := []domain.ReleaseArtifact{}
+		if err := tx.Where("release_id = ?", rel.ID).Find(&arts).Error; err != nil {
+			return err
+		}
+		for _, a := range arts {
+			art := a
+			art.Base = domain.Base{}
+			art.ReleaseID = promoted.ID
+			if err := tx.Create(&art).Error; err != nil {
+				return err
+			}
+		}
+		// Publish machinery: the target environment's previous pointer target
+		// is superseded; the pointer moves to the promoted release.
+		if target.TargetReleaseID != nil {
+			prev := domain.Release{}
+			if err := tx.First(&prev, "id = ?", *target.TargetReleaseID).Error; err == nil {
+				domain.Supersede(&prev, now)
+				if err := tx.Model(&prev).Updates(map[string]any{"status": prev.Status, "updated_at": now}).Error; err != nil {
+					return err
+				}
+			}
+		}
+		target.TargetReleaseID = &promoted.ID
+		return tx.Model(&target).Update("target_release_id", &promoted.ID).Error
+	})
+	if err != nil {
+		if errorsIs(err, errAlreadyInTarget) {
+			fail(c, http.StatusConflict, err.Error())
+			return
+		}
+		failDB(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, promoted)
 }
 
 // handleRollback godoc

@@ -167,6 +167,8 @@ definitions:
         type: string
       platform:
         $ref: '#/definitions/flota_server_internal_domain.Platform'
+      promoted_from_release_id:
+        type: string
       published_at:
         type: string
       release_channel:
@@ -424,6 +426,13 @@ definitions:
       user_id:
         type: string
     type: object
+  server_internal_api.promoteReq:
+    properties:
+      to:
+        type: string
+    required:
+    - to
+    type: object
   server_internal_api.registerReq:
     properties:
       email:
@@ -455,6 +464,8 @@ definitions:
         type: string
       platform:
         $ref: '#/definitions/flota_server_internal_domain.Platform'
+      promoted_from_release_id:
+        type: string
       published_at:
         type: string
       release_channel:
@@ -1014,6 +1025,38 @@ paths:
           schema:
             $ref: '#/definitions/server_internal_api.releaseCreated'
       summary: Create a release draft and mint presigned PUTs for its artifacts
+      tags:
+      - releases
+  /api/v1/orgs/{slug}/apps/{app}/releases/{id}/promote:
+    post:
+      consumes:
+      - application/json
+      description: Creates a new release row in the target environment channel sharing
+        the source artifact objects (no byte copies in storage), records promoted_from_release_id
+        provenance, moves the target environment pointer, and supersedes its previous
+        target. Fixed order staging → beta → production; backward and same-environment
+        promotes are refused.
+      parameters:
+      - description: Target environment
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server_internal_api.promoteReq'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.Release'
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Promote a published release to a later environment
       tags:
       - releases
   /api/v1/orgs/{slug}/invitations:
