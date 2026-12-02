@@ -1,0 +1,285 @@
+/**
+ * Release + channel commands. The upload flow composes the SDK's release
+ * client (draft → presigned PUT → complete-upload → publish); the CLI adds
+ * progress rendering and the publish confirmation. Rollback always asks.
+ */
+
+import type { FlotaClient, Release } from '@flota/sdk';
+import { readFile, stat } from 'node:fs/promises';
+import { basename } from 'node:path';
+import { toCliError } from './errors.js';
+import {
+  channelRows,
+  printJson,
+  printTable,
+  releaseRows,
+  type PrintOptions,
+} from './output.js';
+
+export interface ListOptions extends PrintOptions {
+  org: string | undefined;
+  page: number;
+}
+
+/** Resolve the org slug from the flag or the stored current org. */
+export function requireOrg(config: { currentOrg: string | null }, orgFlag?: string): string {
+  const slug = orgFlag ?? config.currentOrg;
+  if (!slug) {
+    throw new Error("no org selected — pass --org <slug> or run 'flota org switch <slug>'");
+  }
+  return slug;
+}
+
+export async function runReleaseList(
+  client: FlotaClient,
+  org: string,
+  app: string,
+  opts: ListOptions,
+): Promise<void> {
+  try {
+    const releases = await client.listReleases(org, app);
+    if (opts.json) {
+      printJson(releases, opts);
+      return;
+    }
+    printTable(['VERSION', 'PLATFORM', 'RUNTIME', 'STATUS', 'CHANNEL'], releaseRows(releases), opts.page, opts);
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
+
+// --- upload ---
+
+export interface UploadPlan {
+  version: string;
+  platform: 'ios' | 'android';
+  runtime: 'jsc' | 'hermes';
+  channel: string;
+  files: Array<{ path: string; kind: 'manifest' | 'container' | 'chunk' | 'asset' }>;
+}
+
+export interface UploadProgress {
+  /** Called per file with its index, total, and path. */
+  onFileStart?: (index: number, total: number, path: string) => void;
+  onFileDone?: (index: number, total: number, path: string) => void;
+  onStage?: (stage: 'draft' | 'upload' | 'complete' | 'publish') => void;
+}
+
+export interface PublishChoice {
+  /** Interactive prompt result; scripts pass true/false explicitly. */
+  confirm: (releaseId: string, version: string) => Promise<boolean>;
+}
+
+/**
+ * Orchestrate draft → presigned PUTs (via the SDK's uploadRelease, which
+ * streams the file bytes through its own fetch) → complete-upload →, only
+ * after an explicit yes, publish.
+ */
+export async function runReleaseUpload(
+  client: FlotaClient,
+  org: string,
+  app: string,
+  plan: UploadPlan,
+  progress: UploadProgress,
+  publish: PublishChoice,
+  printOpts: PrintOptions,
+): Promise<{ release: Release; published: boolean }> {
+  try {
+    progress.onStage?.('draft');
+    const files = [];
+    for (const f of plan.files) {
+      const data = await readFile(f.path);
+      files.push({
+        filename: basename(f.path),
+        kind: f.kind,
+        data: new Uint8Array(data),
+      });
+    }
+
+    const { created, completed } = await client.uploadRelease(org, app, {
+      version: plan.version,
+      platform: plan.platform,
+      runtime: plan.runtime,
+      channel: plan.channel,
+      files,
+    });
+
+    progress.onStage?.('complete');
+    if (!printOpts.json) {
+      const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+      sink(`draft ${created.id} accepted — ${completed.complete ? 'all artifacts stored' : 'storage verification pending'}`);
+    }
+
+    const doPublish = await publish.confirm(created.id, plan.version);
+    let release: Release;
+    if (doPublish) {
+      progress.onStage?.('publish');
+      release = await client.publish(created.id);
+      if (!printOpts.json) {
+        const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+        sink(`published ${plan.version} to channel ${plan.channel}`);
+      }
+    } else {
+      release = completed.release;
+      if (!printOpts.json) {
+        const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+        sink(`left as draft ${created.id} — publish later with 'flota releases publish ${created.id}'`);
+      }
+    }
+    if (printOpts.json) {
+      printJson({ release: created, completed, published: doPublish, final: release }, printOpts);
+    }
+    return { release, published: doPublish };
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
+
+export async function runPublish(
+  client: FlotaClient,
+  id: string,
+  printOpts: PrintOptions,
+): Promise<Release> {
+  try {
+    const release = await client.publish(id);
+    if (!printOpts.json) {
+      const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+      sink(`published release ${id} (channel ${release.release_channel})`);
+    }
+    return release;
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
+
+// --- rollback ---
+
+export interface RollbackConfirm {
+  confirm: (releaseId: string, version: string, channel: string) => Promise<boolean>;
+}
+
+/**
+ * Roll a release back with an explicit confirmation guard: rollback is
+ * user-visible immediately and must never run from a stray keystroke.
+ */
+export interface RollbackResult {
+  rolled: boolean;
+  release: Release | null;
+}
+
+export async function runRollback(
+  client: FlotaClient,
+  id: string,
+  confirm: RollbackConfirm,
+  printOpts: PrintOptions,
+): Promise<RollbackResult> {
+  try {
+    const { release } = await client.getRelease(id);
+    const ok = await confirm.confirm(id, release.version, release.release_channel);
+    if (!ok) {
+      // A deliberate no is a clean outcome, not an error.
+      return { rolled: false, release: null };
+    }
+    const rolled = await client.rollback(id);
+    if (!printOpts.json) {
+      const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+      sink(`rolled back ${release.version} — channel ${rolled.release_channel} re-pointed to the prior release`);
+    } else {
+      printJson(rolled, printOpts);
+    }
+    return { rolled: true, release: rolled };
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
+
+// --- channels ---
+
+/**
+ * Assign a release to a channel. The server has no direct channel re-point
+ * endpoint: publish/rollback move the pointer (release_handlers.go). The
+ * CLI surfaces that honestly: assigning a draft publishes it; assigning a
+ * published release means rolling back to it from the current target.
+ */
+export async function runChannelAssign(
+  client: FlotaClient,
+  org: string,
+  app: string,
+  channel: string,
+  releaseId: string,
+  confirm: RollbackConfirm,
+  printOpts: PrintOptions,
+): Promise<void> {
+  try {
+    const releases = await client.listReleases(org, app);
+    const target = releases.find((r) => r.id === releaseId);
+    if (!target) {
+      throw new Error(`release ${releaseId} is not in ${org}/${app}'s history`);
+    }
+    const current = releases.find(
+      (r) => r.release_channel === channel && r.status === 'published',
+    );
+    if (current && current.id === releaseId) {
+      const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+      sink(`channel ${channel} already targets ${releaseId}`);
+      return;
+    }
+    const ok = await confirm.confirm(releaseId, target.version, channel);
+    if (!ok) {
+      const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+      sink('assign cancelled — channel unchanged');
+      return;
+    }
+    if (target.status === 'draft') {
+      const published = await client.publish(releaseId);
+      const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+      sink(`published ${target.version}; channel ${channel} now targets ${published.id}`);
+      return;
+    }
+    // Published/superseded target: rollback the current published release;
+    // the server re-points to the prior published one, which is the target
+    // only when it is directly adjacent. Say exactly what happened instead
+    // of guessing.
+    if (current) {
+      const rolled = await client.rollback(current.id);
+      const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+      sink(
+        rolled.id === releaseId
+          ? `channel ${channel} rolled back to ${target.version} (${rolled.id})`
+          : `rollback landed on ${rolled.id}, not ${releaseId} — verify with 'flota releases list --org ${org}'`,
+      );
+      return;
+    }
+    throw new Error(`no published release currently targets channel ${channel} — publish onto it instead`);
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
+
+export async function runChannelList(
+  client: FlotaClient,
+  org: string,
+  app: string,
+  opts: ListOptions,
+): Promise<void> {
+  try {
+    const channels = await client.listChannels(org, app);
+    if (opts.json) {
+      printJson(channels, opts);
+      return;
+    }
+    printTable(['NAME', 'TARGET RELEASE'], channelRows(channels), opts.page, opts);
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
+
+/** Read a file's size without loading it — used by the interactive picker. */
+export async function fileSize(filePath: string): Promise<number> {
+  try {
+    const s = await stat(filePath);
+    return s.size;
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
