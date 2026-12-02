@@ -60,7 +60,9 @@ export async function main(argv: string[]): Promise<number> {
       .description('sign in with email and password (interactive, or --email + stdin password for scripts), or with an API token via --token')
       .option('--email <email>', 'email (non-interactive mode)')
       .option('--password-stdin', 'read the password from stdin (non-interactive mode)', false)
-      .option('--token [token]', 'API token for CI/bearer mode (or set FLOTA_TOKEN)'),
+      // default false makes an absent flag opt out of token mode; a bare
+      // --token yields true, --token <v> yields the value.
+      .option('--token [token]', 'API token for CI/bearer mode (or set FLOTA_TOKEN)', false),
   ).action(
     async (opts: GlobalOptions & { email?: string; passwordStdin: boolean; token?: string | boolean }) => {
       // --token with no value (flag without argument) or FLOTA_TOKEN both
