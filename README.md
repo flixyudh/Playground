@@ -140,6 +140,10 @@ Every `FLOTA_*` variable. Defaults are local-dev values; nothing needs to be set
 | `FLOTA_S3_SECRET_KEY` | `flota-dev-secret` | S3 secret key |
 | `FLOTA_S3_BUCKET` | `flota` | bucket name; created automatically on boot if missing |
 | `FLOTA_JWT_SECRET` | `dev-only-secret-change-me` | session JWT signing key — dev-only default; change for anything shared |
+| `FLOTA_ENV` | `dev` | deployment environment; `production` refuses the dev-default, empty, or <32-char JWT secret at boot |
+| `FLOTA_RATE_AUTH_PER_MIN` | `30` | token-bucket rate limit per client IP on `/api/v1/auth/*` (requests/min); `0` disables |
+| `FLOTA_RATE_DEVICE_PER_MIN` | `120` | token-bucket rate limit per app key on `/device/v1/*` (requests/min); `0` disables |
+| `FLOTA_ENABLE_SWAGGER` | *(empty)* | mount `/swagger` (OpenAPI docs + UI) only when `true`; production deployments leave it unset |
 | `FLOTA_BASE_URL` | `http://localhost:8080` | absolute base URL used to build emailed links (verification, password reset) |
 | `FLOTA_COOKIE_SECURE` | `false` | cookie `Secure` flag; keep false for plain-http localhost, enable behind TLS |
 | `FLOTA_SESSION_DAYS` | `30` | refresh/session lifetime in days |

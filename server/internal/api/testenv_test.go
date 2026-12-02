@@ -37,7 +37,25 @@ type testEnv struct {
 	Client *http.Client // with a cookie jar (session flows)
 }
 
+// testConfig is the standard config every test server gets; security tests
+// tweak copies of it (rate limits, swagger) without touching the base.
+func testConfig() Config {
+	return Config{
+		JWTSecret:      "test-secret",
+		BaseURL:        "http://test.local",
+		Cookie:         auth.CookieOpts{AccessTTL: 15 * time.Minute, RefreshTTL: time.Hour},
+		CacheMaxAgeSec: 60,
+	}
+}
+
 func testEnvFor(t *testing.T) *testEnv {
+	t.Helper()
+	return testEnvWithConfig(t, testConfig())
+}
+
+// testEnvWithConfig builds a server with an explicit Config — used by the
+// security tests to enable rate limits or the swagger mount.
+func testEnvWithConfig(t *testing.T, cfg Config) *testEnv {
 	t.Helper()
 	dsn := os.Getenv("FLOTA_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -69,12 +87,7 @@ func testEnvFor(t *testing.T) *testEnv {
 		DB:     gdb,
 		Mailer: mailer.New(mailBuf, mailer.FromEnv()),
 		Store:  stub.store,
-		Cfg: Config{
-			JWTSecret:      "test-secret",
-			BaseURL:        "http://test.local",
-			Cookie:         auth.CookieOpts{AccessTTL: 15 * time.Minute, RefreshTTL: time.Hour},
-			CacheMaxAgeSec: 60,
-		},
+		Cfg:    cfg,
 	}
 	srv := httptest.NewServer(New(deps))
 	t.Cleanup(srv.Close)

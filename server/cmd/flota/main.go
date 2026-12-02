@@ -58,6 +58,11 @@ func main() {
 		Store:  store,
 		Cfg:    api.FromEnv(),
 	}
+	// Production security policy — fail before opening the port rather
+	// than serving with a weak signing key.
+	if err := deps.Cfg.ValidateProduction(); err != nil {
+		log.Fatalf("config: %v", err)
+	}
 
 	r := api.New(deps)
 	log.Printf("FLOTA API listening on %s", addr)

@@ -25,14 +25,17 @@ type Deps struct {
 // New builds the router with every route and middleware wired.
 func New(d Deps) *gin.Engine {
 	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery())
+	r.Use(gin.Logger(), gin.Recovery(), securityHeaders())
 
 	r.GET("/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 
 	api := r.Group("/api/v1")
 
-	// Auth — public.
+	// Auth — public. Per-IP rate limiting runs first: login/registration
+	// are the brute-force surface, and the limiter must see the attempt
+	// even when the handler rejects it.
 	authG := api.Group("/auth")
+	authG.Use(d.rateLimitOrNoop(d.Cfg.RateLimits.AuthPerMin, ipKey))
 	{
 		authG.POST("/register", d.handleRegister)
 		authG.POST("/login", d.handleLogin)
@@ -126,16 +129,21 @@ func New(d Deps) *gin.Engine {
 		rel.GET("/:id", d.releaseAction(domain.PermReadOrg), d.handleGetRelease)
 	}
 
-	// Device surface — per-app key auth, not user identity.
+	// Device surface — per-app key auth, not user identity. The limiter
+	// sits after requireAppKey so buckets key on the authenticated app,
+	// not the raw IP.
 	dev := r.Group("/device/v1")
 	{
-		dev.GET("/resolve", d.requireAppKey(), d.handleResolve)
-		dev.POST("/events", d.requireAppKey(), d.handleIngestEvents)
-		dev.GET("/bundles/*key", d.requireAppKey(), d.handleFetchBundle)
+		dev.GET("/resolve", d.requireAppKey(), d.deviceLimit(), d.handleResolve)
+		dev.POST("/events", d.requireAppKey(), d.deviceLimit(), d.handleIngestEvents)
+		dev.GET("/bundles/*key", d.requireAppKey(), d.deviceLimit(), d.handleFetchBundle)
 	}
 
-	// Swagger (generated docs).
-	r.GET("/swagger/*any", ginSwaggerWrap())
+	// Swagger (generated docs) — mounted only when explicitly enabled so
+	// production does not expose the API surface by default.
+	if d.Cfg.EnableSwagger {
+		r.GET("/swagger/*any", ginSwaggerWrap())
+	}
 
 	// Built dashboard (compose/production shape): served same-origin when
 	// FLOTA_DASHBOARD_DIR is set and exists. Registered last — API, device,
