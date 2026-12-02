@@ -89,9 +89,10 @@ func TestCrossOrgIs404(t *testing.T) {
 	}
 }
 
-// TestMemberCannotPublish: the member role may upload drafts but never
-// publish, inside the same org (403, not 404).
-func TestMemberCannotPublish(t *testing.T) {
+// TestMemberCanActInsideOrg: open permissions (OD-2) — a member can create
+// apps and act inside their own org; only the role-escalation guard still
+// refuses a member inviting an admin.
+func TestMemberCanActInsideOrg(t *testing.T) {
 	e := testEnvFor(t)
 	slug := "pub-org-" + fmt.Sprint(time.Now().UnixNano()%1_000_000)
 
@@ -128,11 +129,12 @@ func TestMemberCannotPublish(t *testing.T) {
 		t.Fatalf("member read org: got %d", code)
 	}
 
-	// Member cannot create an app or publish — 403 inside their own org.
+	// Member can create an app — open permissions, 201 inside their own org.
 	code, _ = member.doJSON(t, "POST", "/api/v1/orgs/"+slug+"/apps", `{"name":"Nope","kind":"host"}`)
-	if code != http.StatusForbidden {
-		t.Fatalf("member create app: want 403, got %d", code)
+	if code != http.StatusCreated {
+		t.Fatalf("member create app: want 201, got %d", code)
 	}
+	// The role-escalation guard is unchanged: a member cannot invite an admin.
 	code, _ = member.doJSON(t, "POST", "/api/v1/orgs/"+slug+"/members", `{"email":"x@y.z","role":"admin"}`)
 	if code != http.StatusForbidden {
 		t.Fatalf("member add member: want 403, got %d", code)

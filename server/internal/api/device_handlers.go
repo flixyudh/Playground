@@ -37,10 +37,14 @@ type ResolveRollout struct {
 	InCohort   bool `json:"in_cohort"`
 }
 
+// ResolveIntegrity carries the container checksum the SDK verifies after
+// download.
 type ResolveIntegrity struct {
 	SHA256 string `json:"sha256"`
 }
 
+// ResolveCache tells the SDK how long it may serve the resolve response
+// from cache.
 type ResolveCache struct {
 	MaxAgeSec int `json:"maxAgeSec"`
 }
@@ -64,7 +68,7 @@ type ResolveCache struct {
 func (d Deps) handleResolve(c *gin.Context) {
 	app := deviceApp(c)
 	org := domain.Organization{}
-	if err := d.DB.First(&org, "id = ?", app.OrgID).Error; err != nil {
+	if err := d.db(c).First(&org, "id = ?", app.OrgID).Error; err != nil {
 		fail(c, http.StatusNotFound, "app not found")
 		return
 	}
@@ -83,7 +87,7 @@ func (d Deps) handleResolve(c *gin.Context) {
 	}
 
 	ch := domain.Channel{}
-	if err := d.DB.First(&ch, "app_id = ? AND name = ?", app.ID, req.Channel).Error; err != nil {
+	if err := d.db(c).First(&ch, "app_id = ? AND name = ?", app.ID, req.Channel).Error; err != nil {
 		d.recordResolveMiss(c, app, req)
 		fail(c, http.StatusNotFound, "no published release on channel "+req.Channel)
 		return
@@ -91,7 +95,7 @@ func (d Deps) handleResolve(c *gin.Context) {
 	var target *domain.Release
 	if ch.TargetReleaseID != nil {
 		rel := domain.Release{}
-		if err := d.DB.First(&rel, "id = ?", *ch.TargetReleaseID).Error; err == nil {
+		if err := d.db(c).First(&rel, "id = ?", *ch.TargetReleaseID).Error; err == nil {
 			target = &rel
 		}
 	}
@@ -101,7 +105,7 @@ func (d Deps) handleResolve(c *gin.Context) {
 	var fallback *domain.Release
 	if target != nil && ch.RolloutPercentage < 100 {
 		candidates := []domain.Release{}
-		d.DB.Where("app_id = ? AND status IN ?", app.ID,
+		d.db(c).Where("app_id = ? AND status IN ?", app.ID,
 			[]domain.ReleaseStatus{domain.ReleasePublished, domain.ReleaseSuperseded}).Find(&candidates)
 		fallback = domain.PriorRelease(target, candidates)
 	}
@@ -129,7 +133,7 @@ func (d Deps) handleResolve(c *gin.Context) {
 		return
 	}
 	sha := ""
-	if art := d.manifestArtifact(decision.Release.ID); art != nil {
+	if art := d.manifestArtifact(c, decision.Release.ID); art != nil {
 		sha = art.SHA256
 	}
 
@@ -168,9 +172,9 @@ func semverMount(v string) string {
 	return v
 }
 
-func (d Deps) manifestArtifact(releaseID uuid.UUID) *domain.ReleaseArtifact {
+func (d Deps) manifestArtifact(c *gin.Context, releaseID uuid.UUID) *domain.ReleaseArtifact {
 	art := domain.ReleaseArtifact{}
-	if err := d.DB.First(&art, "release_id = ? AND kind = ?", releaseID, domain.ArtifactManifest).Error; err != nil {
+	if err := d.db(c).First(&art, "release_id = ? AND kind = ?", releaseID, domain.ArtifactManifest).Error; err != nil {
 		return nil
 	}
 	return &art
@@ -178,7 +182,7 @@ func (d Deps) manifestArtifact(releaseID uuid.UUID) *domain.ReleaseArtifact {
 
 func (d Deps) recordResolveMiss(c *gin.Context, app *domain.App, req domain.ResolveRequest) {
 	deviceID := deviceUUID(c.Query("deviceId"))
-	analytics.RecordResolveMiss(d.DB, app.OrgID, app.ID, deviceID, string(req.Platform), "")
+	analytics.RecordResolveMiss(d.db(c), app.OrgID, app.ID, deviceID, string(req.Platform), "")
 }
 
 // touchDevice upserts the anonymous device identity and last-seen stamp.
@@ -196,8 +200,8 @@ func (d Deps) touchDevice(c *gin.Context, app *domain.App, req domain.ResolveReq
 		ID: id, OrgID: app.OrgID, AppID: app.ID,
 		Platform: string(req.Platform),
 	}
-	d.DB.Where(dev).Assign(domain.Device{LastSeenAt: now}).FirstOrCreate(&dev)
-	d.DB.Model(&dev).Update("last_seen_at", now)
+	d.db(c).Where(dev).Assign(domain.Device{LastSeenAt: now}).FirstOrCreate(&dev)
+	d.db(c).Model(&dev).Update("last_seen_at", now)
 }
 
 func deviceUUID(raw string) *uuid.UUID {
@@ -236,7 +240,7 @@ func (d Deps) handleIngestEvents(c *gin.Context) {
 		fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	accepted, duplicates, err := analytics.Ingest(d.DB, app.OrgID, app.ID, req.Events)
+	accepted, duplicates, err := analytics.Ingest(d.db(c), app.OrgID, app.ID, req.Events)
 	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
 		return
@@ -256,7 +260,7 @@ func (d Deps) handleIngestEvents(c *gin.Context) {
 func (d Deps) handleFetchBundle(c *gin.Context) {
 	app := deviceApp(c)
 	org := domain.Organization{}
-	if err := d.DB.First(&org, "id = ?", app.OrgID).Error; err != nil {
+	if err := d.db(c).First(&org, "id = ?", app.OrgID).Error; err != nil {
 		fail(c, http.StatusNotFound, "not found")
 		return
 	}

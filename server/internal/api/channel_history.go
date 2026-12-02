@@ -78,12 +78,12 @@ func (d Deps) handleChannelHistory(c *gin.Context) {
 		return
 	}
 	ch := domain.Channel{}
-	if err := d.DB.First(&ch, "app_id = ? AND name = ?", app.ID, c.Param("channel")).Error; err != nil {
+	if err := d.db(c).First(&ch, "app_id = ? AND name = ?", app.ID, c.Param("channel")).Error; err != nil {
 		fail(c, http.StatusNotFound, "channel not found")
 		return
 	}
 	events := []channelEventView{}
-	err := d.DB.Raw(`
+	err := d.db(c).Raw(`
 		SELECT e.id, e.event_type, e.release_id,
 		       COALESCE(r.version, '') AS release_version,
 		       e.actor_id, COALESCE(u.name, '') AS actor_name,

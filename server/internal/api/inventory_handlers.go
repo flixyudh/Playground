@@ -65,7 +65,7 @@ func (d Deps) handleListDevices(c *gin.Context) {
 		offset = parsed
 	}
 
-	scoped := d.DB.Model(&domain.Device{}).Where("org_id = ? AND app_id = ?", ctx.Org.ID, app.ID)
+	scoped := d.db(c).Model(&domain.Device{}).Where("org_id = ? AND app_id = ?", ctx.Org.ID, app.ID)
 	var total int64
 	if err := scoped.Count(&total).Error; err != nil {
 		failDB(c, err)
@@ -77,7 +77,7 @@ func (d Deps) handleListDevices(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, deviceListResponse{
-		Devices: d.lastReleaseVersions(app.ID, devices),
+		Devices: d.lastReleaseVersions(c, app.ID, devices),
 		Total:   total, Limit: limit, Offset: offset,
 	})
 }
@@ -85,7 +85,7 @@ func (d Deps) handleListDevices(c *gin.Context) {
 // lastReleaseVersions joins the analytics stream: for each listed device,
 // the release of its most recent attributed event. Devices with none keep
 // an empty version.
-func (d Deps) lastReleaseVersions(appID uuid.UUID, devices []domain.Device) []deviceRow {
+func (d Deps) lastReleaseVersions(c *gin.Context, appID uuid.UUID, devices []domain.Device) []deviceRow {
 	rows := make([]deviceRow, len(devices))
 	if len(devices) == 0 {
 		return rows
@@ -99,14 +99,16 @@ func (d Deps) lastReleaseVersions(appID uuid.UUID, devices []domain.Device) []de
 		DeviceID  uuid.UUID
 		ReleaseID uuid.UUID
 	}
-	d.DB.Raw(`SELECT DISTINCT ON (device_id) device_id, release_id FROM analytics_events
+	if err := d.db(c).Raw(`SELECT DISTINCT ON (device_id) device_id, release_id FROM analytics_events
 		WHERE app_id = ? AND device_id IN ? AND release_id IS NOT NULL
-		ORDER BY device_id, occurred_at DESC`, appID, ids).Scan(&pairs)
+		ORDER BY device_id, occurred_at DESC`, appID, ids).Scan(&pairs).Error; err != nil {
+		c.Error(err) //nolint:errcheck — surfaced to gin's error log; rows keep an empty version
+	}
 
 	versions := make(map[uuid.UUID]*string, len(pairs))
 	for _, p := range pairs {
 		rel := domain.Release{}
-		if _, done := versions[p.DeviceID]; !done && d.DB.First(&rel, "id = ?", p.ReleaseID).Error == nil {
+		if _, done := versions[p.DeviceID]; !done && d.db(c).First(&rel, "id = ?", p.ReleaseID).Error == nil {
 			v := rel.Version
 			versions[p.DeviceID] = &v
 		}
@@ -139,7 +141,7 @@ func (d Deps) handleListSessions(c *gin.Context) {
 	user := c.MustGet(ctxUser).(*domain.User)
 	current := currentSession(c)
 	sessions := []domain.Session{}
-	if err := d.DB.Where("user_id = ?", user.ID).Order("created_at DESC").Find(&sessions).Error; err != nil {
+	if err := d.db(c).Where("user_id = ?", user.ID).Order("created_at DESC").Find(&sessions).Error; err != nil {
 		failDB(c, err)
 		return
 	}
@@ -167,12 +169,12 @@ func (d Deps) handleRevokeSession(c *gin.Context) {
 		return
 	}
 	session := domain.Session{}
-	if err := d.DB.First(&session, "id = ? AND user_id = ?", sessionID, user.ID).Error; err != nil {
+	if err := d.db(c).First(&session, "id = ? AND user_id = ?", sessionID, user.ID).Error; err != nil {
 		fail(c, http.StatusNotFound, "session not found")
 		return
 	}
 	now := timeNow()
-	if err := d.DB.Model(&session).Update("revoked_at", &now).Error; err != nil {
+	if err := d.db(c).Model(&session).Update("revoked_at", &now).Error; err != nil {
 		failDB(c, err)
 		return
 	}

@@ -68,7 +68,7 @@ func (d Deps) handleAppAnalytics(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "by must be release, platform, or version")
 		return
 	}
-	rows, err := analytics.Aggregate(d.DB, app.ID, metric, bucket, by, c.Query("channel"), from, to)
+	rows, err := analytics.Aggregate(d.db(c), app.ID, metric, bucket, by, c.Query("channel"), from, to)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, "query failed")
 		return

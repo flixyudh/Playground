@@ -122,6 +122,7 @@ func ValidGroupBy(by string) bool {
 	return false
 }
 
+// ValidBucket reports whether b is a supported aggregation time bucket.
 func ValidBucket(b string) bool {
 	switch b {
 	case "hour", "day":

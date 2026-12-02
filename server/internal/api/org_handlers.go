@@ -43,7 +43,7 @@ func (d Deps) handleCreateOrg(c *gin.Context) {
 		return
 	}
 	org := domain.Organization{Name: req.Name, Slug: slug}
-	err := d.DB.Transaction(func(tx *gorm.DB) error {
+	err := d.db(c).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&org).Error; err != nil {
 			return err
 		}
@@ -70,7 +70,7 @@ func (d Deps) handleCreateOrg(c *gin.Context) {
 func (d Deps) handleListOrgs(c *gin.Context) {
 	user := c.MustGet(ctxUser).(*domain.User)
 	orgs := []domain.Organization{}
-	d.DB.Joins("JOIN memberships m ON m.org_id = organizations.id").
+	d.db(c).Joins("JOIN memberships m ON m.org_id = organizations.id").
 		Where("m.user_id = ?", user.ID).
 		Find(&orgs)
 	c.JSON(http.StatusOK, orgs)
@@ -87,7 +87,7 @@ func (d Deps) handleListOrgs(c *gin.Context) {
 func (d Deps) handleGetOrg(c *gin.Context) {
 	ctx := orgOf(c)
 	count := int64(0)
-	d.DB.Model(&domain.Membership{}).Where("org_id = ?", ctx.Org.ID).Count(&count)
+	d.db(c).Model(&domain.Membership{}).Where("org_id = ?", ctx.Org.ID).Count(&count)
 	c.JSON(http.StatusOK, gin.H{"org": ctx.Org, "member_count": count, "role": ctx.Membership.Role})
 }
 
@@ -109,7 +109,7 @@ func (d Deps) handleUpdateOrg(c *gin.Context) {
 		return
 	}
 	ctx.Org.Name = req.Name
-	if err := d.DB.Model(ctx.Org).Update("name", req.Name).Error; err != nil {
+	if err := d.db(c).Model(ctx.Org).Update("name", req.Name).Error; err != nil {
 		failDB(c, err)
 		return
 	}
@@ -124,7 +124,7 @@ func (d Deps) handleUpdateOrg(c *gin.Context) {
 //	@Router		/api/v1/orgs/{slug} [delete]
 func (d Deps) handleDeleteOrg(c *gin.Context) {
 	ctx := orgOf(c)
-	if err := d.DB.Delete(ctx.Org).Error; err != nil {
+	if err := d.db(c).Delete(ctx.Org).Error; err != nil {
 		failDB(c, err)
 		return
 	}
@@ -152,7 +152,7 @@ func (d Deps) handleListMembers(c *gin.Context) {
 		domain.User
 		Role domain.Role
 	}{}
-	if err := d.DB.Table("memberships").
+	if err := d.db(c).Table("memberships").
 		Select("users.*, memberships.role AS \"role\"").
 		Joins("JOIN users ON users.id = memberships.user_id").
 		Where("memberships.org_id = ?", ctx.Org.ID).
@@ -193,12 +193,12 @@ func (d Deps) handleAddMember(c *gin.Context) {
 		return
 	}
 	target := domain.User{}
-	if err := d.DB.First(&target, "email = ?", req.Email).Error; err != nil {
+	if err := d.db(c).First(&target, "email = ?", req.Email).Error; err != nil {
 		fail(c, http.StatusNotFound, "no user with that email; send an invitation instead")
 		return
 	}
 	m := domain.Membership{OrgID: ctx.Org.ID, UserID: target.ID, Role: role}
-	if err := d.DB.Create(&m).Error; err != nil {
+	if err := d.db(c).Create(&m).Error; err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
 			fail(c, http.StatusConflict, "already a member")
 			return
@@ -234,7 +234,7 @@ func (d Deps) handleSetMemberRole(c *gin.Context) {
 		return
 	}
 	target := domain.Membership{}
-	if err := d.DB.First(&target, "org_id = ? AND user_id = ?", ctx.Org.ID, targetID).Error; err != nil {
+	if err := d.db(c).First(&target, "org_id = ? AND user_id = ?", ctx.Org.ID, targetID).Error; err != nil {
 		fail(c, http.StatusNotFound, "member not found")
 		return
 	}
@@ -244,7 +244,7 @@ func (d Deps) handleSetMemberRole(c *gin.Context) {
 		fail(c, http.StatusForbidden, err.Error())
 		return
 	}
-	if err := d.DB.Model(&target).Update("role", want).Error; err != nil {
+	if err := d.db(c).Model(&target).Update("role", want).Error; err != nil {
 		failDB(c, err)
 		return
 	}
@@ -265,7 +265,7 @@ func (d Deps) handleRemoveMember(c *gin.Context) {
 		return
 	}
 	target := domain.Membership{}
-	if err := d.DB.First(&target, "org_id = ? AND user_id = ?", ctx.Org.ID, targetID).Error; err != nil {
+	if err := d.db(c).First(&target, "org_id = ? AND user_id = ?", ctx.Org.ID, targetID).Error; err != nil {
 		fail(c, http.StatusNotFound, "member not found")
 		return
 	}
@@ -273,7 +273,7 @@ func (d Deps) handleRemoveMember(c *gin.Context) {
 		fail(c, http.StatusForbidden, err.Error())
 		return
 	}
-	if err := d.DB.Delete(&target).Error; err != nil {
+	if err := d.db(c).Delete(&target).Error; err != nil {
 		failDB(c, err)
 		return
 	}
@@ -318,12 +318,12 @@ func (d Deps) handleCreateInvitation(c *gin.Context) {
 		InvitedBy: ctx.User.ID,
 		ExpiresAt: timeNow().Add(7 * 24 * time.Hour),
 	}
-	if err := d.DB.Create(&inv).Error; err != nil {
+	if err := d.db(c).Create(&inv).Error; err != nil {
 		failDB(c, err)
 		return
 	}
 	link := d.Cfg.BaseURL + "/invite/" + raw
-	if err := d.Mailer.Send(inv.Email, "You're invited to "+ctx.Org.Name+" on FLOTA",
+	if err := d.Mailer.Send(c.Request.Context(), inv.Email, "You're invited to "+ctx.Org.Name+" on FLOTA",
 		ctx.User.Name+" invited you to "+ctx.Org.Name+" as "+string(role)+".\nAccept: "+link+"\nThis link expires in 7 days."); err != nil {
 		failDB(c, err)
 		return
@@ -341,7 +341,7 @@ func (d Deps) handleCreateInvitation(c *gin.Context) {
 func (d Deps) handleListInvitations(c *gin.Context) {
 	ctx := orgOf(c)
 	invs := []domain.Invitation{}
-	d.DB.Where("org_id = ? AND accepted_at IS NULL AND expires_at > now()", ctx.Org.ID).Find(&invs)
+	d.db(c).Where("org_id = ? AND accepted_at IS NULL AND expires_at > now()", ctx.Org.ID).Find(&invs)
 	c.JSON(http.StatusOK, invs)
 }
 
@@ -362,7 +362,7 @@ func (d Deps) handleAcceptInvitation(c *gin.Context) {
 		return
 	}
 	inv := domain.Invitation{}
-	if err := d.DB.First(&inv, "token_hash = ?", auth.HashToken(req.Token)).Error; err != nil {
+	if err := d.db(c).First(&inv, "token_hash = ?", auth.HashToken(req.Token)).Error; err != nil {
 		fail(c, http.StatusBadRequest, "invalid invitation token")
 		return
 	}
@@ -372,7 +372,7 @@ func (d Deps) handleAcceptInvitation(c *gin.Context) {
 	}
 	now := timeNow()
 	m := domain.Membership{OrgID: inv.OrgID, UserID: user.ID, Role: inv.Role}
-	err := d.DB.Transaction(func(tx *gorm.DB) error {
+	err := d.db(c).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&inv).Update("accepted_at", &now).Error; err != nil {
 			return err
 		}
@@ -424,7 +424,7 @@ func (d Deps) handleCreateAPIToken(c *gin.Context) {
 		Scopes: []string{"all"},
 	}
 	tok.TokenHash = auth.HashToken(raw)
-	if err := d.DB.Create(&tok).Error; err != nil {
+	if err := d.db(c).Create(&tok).Error; err != nil {
 		failDB(c, err)
 		return
 	}
@@ -441,7 +441,7 @@ func (d Deps) handleCreateAPIToken(c *gin.Context) {
 func (d Deps) handleListAPITokens(c *gin.Context) {
 	ctx := orgOf(c)
 	toks := []domain.APIToken{}
-	d.DB.Where("org_id = ?", ctx.Org.ID).Find(&toks)
+	d.db(c).Where("org_id = ?", ctx.Org.ID).Find(&toks)
 	c.JSON(http.StatusOK, toks)
 }
 
@@ -458,7 +458,7 @@ func (d Deps) handleRevokeAPIToken(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "invalid token id")
 		return
 	}
-	res := d.DB.Model(&domain.APIToken{}).
+	res := d.db(c).Model(&domain.APIToken{}).
 		Where("id = ? AND org_id = ? AND revoked_at IS NULL", tokID, ctx.Org.ID).
 		Update("revoked_at", timeNow())
 	if res.Error != nil {
