@@ -60,6 +60,33 @@ export default {
         'badge-mini': 'var(--flota-badge-mini)',
         'badge-mini-text': 'var(--flota-badge-mini-text)',
       },
+      // Motion (D4): chrome-only keyframes. Every usage pairs the animation
+      // with `motion-reduce:animate-none`, and styles.css adds a global
+      // prefers-reduced-motion kill switch as the CSS-level safety net.
+      keyframes: {
+        'page-in': {
+          '0%': { opacity: '0', transform: 'translateY(4px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        'fade-in': {
+          '0%': { opacity: '0' },
+          '100%': { opacity: '1' },
+        },
+        'drawer-in': {
+          '0%': { transform: 'translateX(-100%)' },
+          '100%': { transform: 'translateX(0)' },
+        },
+        'menu-in': {
+          '0%': { opacity: '0', transform: 'scale(0.97)' },
+          '100%': { opacity: '1', transform: 'scale(1)' },
+        },
+      },
+      animation: {
+        'page-in': 'page-in 200ms ease-out',
+        'fade-in': 'fade-in 150ms ease-out',
+        'drawer-in': 'drawer-in 200ms ease-out',
+        'menu-in': 'menu-in 100ms ease-out',
+      },
     },
   },
 } satisfies Config;

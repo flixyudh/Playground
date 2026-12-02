@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -242,5 +242,58 @@ describe('buildBreadcrumbs', () => {
       { label: 'ghost', to: '/ghost/overview' },
       { label: 'Members' },
     ]);
+  });
+});
+
+// The setup mock exposes a second live control for prefers-reduced-motion.
+const setReducedMotion = (reduced: boolean) => {
+  // A first matchMedia call wires the controller before the flag is set.
+  window.matchMedia('(prefers-reduced-motion: reduce)');
+  (window as unknown as { __mediaController: { setReducedMotion: (reduced: boolean) => void } }).__mediaController.setReducedMotion(reduced);
+};
+
+describe('AppShell motion', () => {
+  beforeEach(() => setReducedMotion(false));
+  afterEach(() => setReducedMotion(false));
+
+  it('wraps page content in the page-in transition with its motion-reduce pair', async () => {
+    renderShell({ route: '/' });
+    expect(await screen.findByTestId('page-content')).toHaveClass('animate-page-in', 'motion-reduce:animate-none');
+  });
+
+  it('drops the page animation entirely when reduced motion is set at mount', async () => {
+    setReducedMotion(true);
+    renderShell({ route: '/' });
+    expect(await screen.findByTestId('page-content')).not.toHaveClass('animate-page-in');
+  });
+
+  it('reacts to a mid-session flip of the reduced-motion preference', async () => {
+    renderShell({ route: '/' });
+    expect(await screen.findByTestId('page-content')).toHaveClass('animate-page-in');
+
+    setReducedMotion(true);
+    await waitFor(() => expect(screen.getByTestId('page-content')).not.toHaveClass('animate-page-in'));
+
+    setReducedMotion(false);
+    await waitFor(() => expect(screen.getByTestId('page-content')).toHaveClass('animate-page-in'));
+  });
+
+  it('keeps the collapse transition and its reduced-motion pair on the sidebar', async () => {
+    renderShell({ route: '/' });
+    expect(await screen.findByTestId('sidebar')).toHaveClass('transition-[width]', 'duration-200', 'motion-reduce:transition-none');
+  });
+
+  it('animates the mobile drawer and scrim in, each with a motion-reduce pair', async () => {
+    renderShell({ route: '/' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Open navigation' }));
+    const drawer = screen.getByTestId('drawer');
+    expect(within(drawer).getByRole('complementary', { name: 'Sidebar' })).toHaveClass('animate-drawer-in', 'motion-reduce:animate-none');
+    expect(within(drawer).getByTestId('drawer-scrim')).toHaveClass('animate-fade-in', 'motion-reduce:animate-none');
+  });
+
+  it('animates the user menu in with a motion-reduce pair', async () => {
+    renderShell({ route: '/' });
+    await userEvent.click(await screen.findByRole('button', { name: 'User menu' }));
+    expect(screen.getByTestId('user-menu-panel')).toHaveClass('animate-menu-in', 'motion-reduce:animate-none');
   });
 });

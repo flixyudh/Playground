@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAt
 import { Loader2, X } from 'lucide-react';
 
 const btnBase =
-  'inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-50';
 
 export function Button({ variant = 'primary', className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' }) {
   const variants = {
@@ -41,7 +41,7 @@ export function Field({ label, error, children }: { label: string; error?: strin
 }
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-lg border border-edge bg-surface p-4 shadow-sm ${className}`}>{children}</div>;
+  return <div className={`rounded-lg border border-edge bg-surface p-4 shadow-sm transition-colors duration-150 hover:border-accent-edge motion-reduce:transition-none ${className}`}>{children}</div>;
 }
 
 const statusTone: Record<string, string> = {
@@ -90,8 +90,8 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-full max-w-lg rounded-lg bg-surface p-6 shadow-lg">
+    <div className="fixed inset-0 z-50 flex items-center justify-center animate-fade-in bg-scrim p-4 motion-reduce:animate-none" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="w-full max-w-lg origin-top animate-menu-in rounded-lg bg-surface p-6 shadow-lg motion-reduce:animate-none">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-ink">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close dialog" className="rounded p-1 text-ink-3 hover:bg-surface-2">
