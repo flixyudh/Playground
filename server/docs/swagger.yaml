@@ -1,0 +1,1280 @@
+basePath: /
+definitions:
+  flota_server_internal_analytics.AggRow:
+    properties:
+      bucket:
+        type: string
+      count:
+        type: integer
+      group:
+        type: string
+    type: object
+  flota_server_internal_analytics.DeviceEvent:
+    properties:
+      app_version:
+        type: string
+      device_id:
+        type: string
+      id:
+        type: string
+      occurred_at:
+        type: string
+      payload:
+        items:
+          type: integer
+        type: array
+      platform:
+        type: string
+      release_id:
+        type: string
+      type:
+        type: string
+    type: object
+  flota_server_internal_domain.APIToken:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      last_used_at:
+        type: string
+      name:
+        type: string
+      org_id:
+        type: string
+      prefix:
+        type: string
+      revoked_at:
+        type: string
+      scopes:
+        items:
+          type: string
+        type: array
+      updated_at:
+        type: string
+      user_id:
+        type: string
+    type: object
+  flota_server_internal_domain.App:
+    properties:
+      bundle_id:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      kind:
+        $ref: '#/definitions/flota_server_internal_domain.AppKind'
+      min_host_version:
+        type: string
+      name:
+        type: string
+      org_id:
+        type: string
+      slug:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  flota_server_internal_domain.AppKind:
+    enum:
+    - host
+    - mini
+    type: string
+    x-enum-varnames:
+    - AppKindHost
+    - AppKindMini
+  flota_server_internal_domain.ArtifactKind:
+    enum:
+    - manifest
+    - container
+    - chunk
+    - asset
+    type: string
+    x-enum-varnames:
+    - ArtifactManifest
+    - ArtifactContainer
+    - ArtifactChunk
+    - ArtifactAsset
+  flota_server_internal_domain.Channel:
+    properties:
+      app_id:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      target_release_id:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  flota_server_internal_domain.Invitation:
+    properties:
+      accepted_at:
+        type: string
+      created_at:
+        type: string
+      email:
+        type: string
+      expires_at:
+        type: string
+      id:
+        type: string
+      invited_by:
+        type: string
+      org_id:
+        type: string
+      role:
+        $ref: '#/definitions/flota_server_internal_domain.Role'
+      updated_at:
+        type: string
+    type: object
+  flota_server_internal_domain.Organization:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      slug:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  flota_server_internal_domain.Platform:
+    enum:
+    - ios
+    - android
+    type: string
+    x-enum-varnames:
+    - PlatformIOS
+    - PlatformAndroid
+  flota_server_internal_domain.Release:
+    properties:
+      app_id:
+        type: string
+      created_at:
+        type: string
+      created_by:
+        type: string
+      id:
+        type: string
+      mf_manifest_key:
+        type: string
+      platform:
+        $ref: '#/definitions/flota_server_internal_domain.Platform'
+      published_at:
+        type: string
+      release_channel:
+        type: string
+      rolled_back_at:
+        type: string
+      runtime:
+        $ref: '#/definitions/flota_server_internal_domain.Runtime'
+      status:
+        $ref: '#/definitions/flota_server_internal_domain.ReleaseStatus'
+      updated_at:
+        type: string
+      version:
+        type: string
+    type: object
+  flota_server_internal_domain.ReleaseStatus:
+    enum:
+    - draft
+    - published
+    - superseded
+    - rolled_back
+    - deleted
+    type: string
+    x-enum-varnames:
+    - ReleaseDraft
+    - ReleasePublished
+    - ReleaseSuperseded
+    - ReleaseRolledBack
+    - ReleaseDeleted
+  flota_server_internal_domain.Role:
+    enum:
+    - owner
+    - admin
+    - member
+    type: string
+    x-enum-varnames:
+    - RoleOwner
+    - RoleAdmin
+    - RoleMember
+  flota_server_internal_domain.Runtime:
+    enum:
+    - jsc
+    - hermes
+    type: string
+    x-enum-varnames:
+    - RuntimeJSC
+    - RuntimeHermes
+  server_internal_api.ResolveCache:
+    properties:
+      maxAgeSec:
+        type: integer
+    type: object
+  server_internal_api.ResolveIntegrity:
+    properties:
+      sha256:
+        type: string
+    type: object
+  server_internal_api.ResolveResponse:
+    properties:
+      app:
+        type: string
+      cache:
+        $ref: '#/definitions/server_internal_api.ResolveCache'
+      channel:
+        type: string
+      entry:
+        type: string
+      integrity:
+        $ref: '#/definitions/server_internal_api.ResolveIntegrity'
+      release:
+        type: string
+    type: object
+  server_internal_api.apiTokenCreated:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      last_used_at:
+        type: string
+      name:
+        type: string
+      org_id:
+        type: string
+      prefix:
+        type: string
+      revoked_at:
+        type: string
+      scopes:
+        items:
+          type: string
+        type: array
+      token:
+        description: shown exactly once
+        type: string
+      updated_at:
+        type: string
+      user_id:
+        type: string
+    type: object
+  server_internal_api.artifactUpload:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      kind:
+        $ref: '#/definitions/flota_server_internal_domain.ArtifactKind'
+      release_id:
+        type: string
+      s3_key:
+        type: string
+      sha256:
+        type: string
+      size_bytes:
+        type: integer
+      updated_at:
+        type: string
+      upload_url:
+        description: presigned PUT, short-lived
+        type: string
+    type: object
+  server_internal_api.changePasswordReq:
+    properties:
+      current_password:
+        type: string
+      new_password:
+        minLength: 8
+        type: string
+    required:
+    - current_password
+    - new_password
+    type: object
+  server_internal_api.createAppReq:
+    properties:
+      bundle_id:
+        type: string
+      kind:
+        enum:
+        - host
+        - mini
+        type: string
+      min_host_version:
+        type: string
+      name:
+        type: string
+      slug:
+        type: string
+    required:
+    - kind
+    - name
+    type: object
+  server_internal_api.createArtifactReq:
+    properties:
+      content_type:
+        type: string
+      filename:
+        type: string
+      kind:
+        enum:
+        - manifest
+        - container
+        - chunk
+        - asset
+        type: string
+      sha256:
+        type: string
+      size_bytes:
+        type: integer
+    required:
+    - filename
+    - kind
+    type: object
+  server_internal_api.createOrgReq:
+    properties:
+      name:
+        type: string
+      slug:
+        type: string
+    required:
+    - name
+    type: object
+  server_internal_api.createReleaseReq:
+    properties:
+      artifacts:
+        items:
+          $ref: '#/definitions/server_internal_api.createArtifactReq'
+        minItems: 1
+        type: array
+      channel:
+        type: string
+      platform:
+        enum:
+        - ios
+        - android
+        type: string
+      runtime:
+        enum:
+        - jsc
+        - hermes
+        type: string
+      version:
+        type: string
+    required:
+    - artifacts
+    - platform
+    - runtime
+    - version
+    type: object
+  server_internal_api.deviceKeyCreated:
+    properties:
+      app_id:
+        type: string
+      key:
+        description: shown exactly once
+        type: string
+    type: object
+  server_internal_api.ingestReq:
+    properties:
+      events:
+        items:
+          $ref: '#/definitions/flota_server_internal_analytics.DeviceEvent'
+        minItems: 1
+        type: array
+    required:
+    - events
+    type: object
+  server_internal_api.ingestResp:
+    properties:
+      accepted:
+        type: integer
+      duplicates:
+        type: integer
+    type: object
+  server_internal_api.loginReq:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  server_internal_api.memberResp:
+    properties:
+      email:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      role:
+        $ref: '#/definitions/flota_server_internal_domain.Role'
+      user_id:
+        type: string
+    type: object
+  server_internal_api.registerReq:
+    properties:
+      email:
+        type: string
+      name:
+        type: string
+      password:
+        minLength: 8
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  server_internal_api.releaseCreated:
+    properties:
+      app_id:
+        type: string
+      artifacts:
+        items:
+          $ref: '#/definitions/server_internal_api.artifactUpload'
+        type: array
+      created_at:
+        type: string
+      created_by:
+        type: string
+      id:
+        type: string
+      mf_manifest_key:
+        type: string
+      platform:
+        $ref: '#/definitions/flota_server_internal_domain.Platform'
+      published_at:
+        type: string
+      release_channel:
+        type: string
+      rolled_back_at:
+        type: string
+      runtime:
+        $ref: '#/definitions/flota_server_internal_domain.Runtime'
+      status:
+        $ref: '#/definitions/flota_server_internal_domain.ReleaseStatus'
+      updated_at:
+        type: string
+      version:
+        type: string
+    type: object
+  server_internal_api.resetReq:
+    properties:
+      new_password:
+        minLength: 8
+        type: string
+      token:
+        type: string
+    required:
+    - new_password
+    - token
+    type: object
+  server_internal_api.tokenReq:
+    properties:
+      token:
+        type: string
+    required:
+    - token
+    type: object
+  server_internal_api.userResp:
+    properties:
+      email:
+        type: string
+      email_verified_at:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+info:
+  contact: {}
+  description: |-
+    Control plane for Re.Pack pure-runtime Module Federation:
+    multi-tenant orgs, release lifecycle, device resolve, analytics.
+  title: FLOTA API
+  version: "1.0"
+paths:
+  /api/v1/auth/change-password:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server_internal_api.changePasswordReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Change the current user's password
+      tags:
+      - auth
+  /api/v1/auth/forgot-password:
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Request a password-reset email
+      tags:
+      - auth
+  /api/v1/auth/login:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Credentials
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server_internal_api.loginReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server_internal_api.userResp'
+      summary: Log in with email and password
+      tags:
+      - auth
+  /api/v1/auth/logout:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Revoke the current session
+      tags:
+      - auth
+  /api/v1/auth/refresh:
+    post:
+      description: Present the refresh cookie; the old token is invalidated (rotation).
+        Reuse of a rotated token is rejected.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+      summary: Rotate the refresh token and mint a new access token
+      tags:
+      - auth
+  /api/v1/auth/register:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Registration
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server_internal_api.registerReq'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/server_internal_api.userResp'
+      summary: Register a new user
+      tags:
+      - auth
+  /api/v1/auth/resend-verification:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Email
+        in: body
+        name: body
+        required: true
+        schema:
+          additionalProperties:
+            type: string
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Resend the verification email
+      tags:
+      - auth
+  /api/v1/auth/reset-password:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Reset
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server_internal_api.resetReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Reset a password with a single-use token
+      tags:
+      - auth
+  /api/v1/auth/verify-email:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Verification token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server_internal_api.tokenReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Verify an email address
+      tags:
+      - auth
+  /api/v1/invitations/accept:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Invitation token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server_internal_api.tokenReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server_internal_api.memberResp'
+      summary: Accept an invitation by token (any logged-in user)
+      tags:
+      - invitations
+  /api/v1/me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Current user and memberships
+      tags:
+      - auth
+  /api/v1/orgs:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/flota_server_internal_domain.Organization'
+            type: array
+      summary: List the caller's organizations
+      tags:
+      - orgs
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server_internal_api.createOrgReq'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.Organization'
+      summary: Create an organization; creator becomes owner
+      tags:
+      - orgs
+  /api/v1/orgs/{slug}:
+    delete:
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete the organization (owner)
+      tags:
+      - orgs
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.Organization'
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get an organization by slug (members only)
+      tags:
+      - orgs
+    patch:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.Organization'
+      summary: Update organization name (owner)
+      tags:
+      - orgs
+  /api/v1/orgs/{slug}/api-tokens:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/flota_server_internal_domain.APIToken'
+            type: array
+      summary: List org API tokens (hashes never returned)
+      tags:
+      - api-tokens
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/server_internal_api.apiTokenCreated'
+      summary: Mint an org API token (owner/admin); plaintext shown once
+      tags:
+      - api-tokens
+  /api/v1/orgs/{slug}/api-tokens/{id}:
+    delete:
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Revoke an org API token
+      tags:
+      - api-tokens
+  /api/v1/orgs/{slug}/apps:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/flota_server_internal_domain.App'
+            type: array
+      summary: List apps in the org
+      tags:
+      - apps
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: App
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server_internal_api.createAppReq'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.App'
+      summary: Register an app (host or mini) in the org
+      tags:
+      - apps
+  /api/v1/orgs/{slug}/apps/{app}:
+    delete:
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete an app and its releases (admin)
+      tags:
+      - apps
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.App'
+      summary: Get an app by slug
+      tags:
+      - apps
+    patch:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.App'
+      summary: Update app settings (admin)
+      tags:
+      - apps
+  /api/v1/orgs/{slug}/apps/{app}/analytics:
+    get:
+      parameters:
+      - description: open|download|install|rollback|resolve_miss (default open)
+        in: query
+        name: metric
+        type: string
+      - description: RFC3339 start (default now-7d)
+        in: query
+        name: from
+        type: string
+      - description: RFC3339 end (default now)
+        in: query
+        name: to
+        type: string
+      - description: hour|day (default day)
+        in: query
+        name: groupBy
+        type: string
+      - description: release|platform|version (default platform)
+        in: query
+        name: by
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/flota_server_internal_analytics.AggRow'
+            type: array
+      summary: Query aggregated analytics for an app
+      tags:
+      - analytics
+  /api/v1/orgs/{slug}/apps/{app}/channels:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/flota_server_internal_domain.Channel'
+            type: array
+      summary: List the app's channels and their targets
+      tags:
+      - channels
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.Channel'
+      summary: Create a release channel (admin)
+      tags:
+      - channels
+  /api/v1/orgs/{slug}/apps/{app}/device-key:
+    post:
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/server_internal_api.deviceKeyCreated'
+      summary: Mint or rotate the app's device key (admin); plaintext shown once
+      tags:
+      - apps
+  /api/v1/orgs/{slug}/apps/{app}/releases:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/flota_server_internal_domain.Release'
+            type: array
+      summary: List the app's releases
+      tags:
+      - releases
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Release draft
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server_internal_api.createReleaseReq'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/server_internal_api.releaseCreated'
+      summary: Create a release draft and mint presigned PUTs for its artifacts
+      tags:
+      - releases
+  /api/v1/orgs/{slug}/invitations:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/flota_server_internal_domain.Invitation'
+            type: array
+      summary: List pending invitations (owner)
+      tags:
+      - invitations
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.Invitation'
+      summary: Invite someone by email (owner)
+      tags:
+      - invitations
+  /api/v1/orgs/{slug}/members:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/server_internal_api.memberResp'
+            type: array
+      summary: List organization members
+      tags:
+      - members
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/server_internal_api.memberResp'
+      summary: Add an existing user as a member (owner)
+      tags:
+      - members
+  /api/v1/orgs/{slug}/members/{userID}:
+    delete:
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Remove a member (owner; admins remove members)
+      tags:
+      - members
+    patch:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server_internal_api.memberResp'
+      summary: Change a member's role (owner; admins manage admins/members)
+      tags:
+      - members
+  /api/v1/releases/{id}:
+    delete:
+      description: Only drafts are deletable; published artifacts are immutable.
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete a draft release and its uploaded objects
+      tags:
+      - releases
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Get a release with its artifacts
+      tags:
+      - releases
+  /api/v1/releases/{id}/complete-upload:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.Release'
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Verify every artifact landed in RustFS after the presigned PUTs
+      tags:
+      - releases
+  /api/v1/releases/{id}/publish:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.Release'
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: 'Publish a draft: artifacts become resolvable on the channel'
+      tags:
+      - releases
+  /api/v1/releases/{id}/rollback:
+    post:
+      description: 'Metadata-only: re-points the channel pointer. Objects are never
+        deleted.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/flota_server_internal_domain.Release'
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Roll a channel back to the previous published release
+      tags:
+      - releases
+  /device/v1/bundles/{key}:
+    get:
+      description: Manifests rewrite artifact URLs to this route so chunks resolve
+        relative to the manifest origin without exposing RustFS credentials.
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Stream bundle bytes for a key under this app's immutable prefix
+      tags:
+      - device
+  /device/v1/events:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Event batch
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server_internal_api.ingestReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server_internal_api.ingestResp'
+      summary: Batch-ingest device events (idempotent by client event UUID)
+      tags:
+      - device
+  /device/v1/resolve:
+    get:
+      description: Per-app device key auth. 200 = MF-2 remote definition; 401 unknown
+        key; 404 no published release on the channel (resolve_miss recorded); 409
+        incompatible platform/runtime/host version.
+      parameters:
+      - description: App slug
+        in: query
+        name: app
+        required: true
+        type: string
+      - description: Channel (default production)
+        in: query
+        name: channel
+        type: string
+      - description: ios|android
+        in: query
+        name: platform
+        type: string
+      - description: jsc|hermes
+        in: query
+        name: runtime
+        type: string
+      - description: Host app version
+        in: query
+        name: hostVersion
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server_internal_api.ResolveResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Resolve the release a device should load
+      tags:
+      - device
+securityDefinitions:
+  DeviceKey:
+    in: header
+    name: X-FloTA-App-Key
+    type: apiKey
+swagger: "2.0"

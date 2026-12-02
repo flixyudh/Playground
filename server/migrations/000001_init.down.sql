@@ -1,0 +1,14 @@
+DROP TABLE IF EXISTS devices;
+DROP TABLE IF EXISTS analytics_events;
+DROP TABLE IF EXISTS channels;
+DROP TABLE IF EXISTS release_artifacts;
+DROP TABLE IF EXISTS releases;
+DROP TABLE IF EXISTS apps;
+DROP TABLE IF EXISTS api_tokens;
+DROP TABLE IF EXISTS sessions;
+DROP TABLE IF EXISTS password_resets;
+DROP TABLE IF EXISTS email_verifications;
+DROP TABLE IF EXISTS invitations;
+DROP TABLE IF EXISTS memberships;
+DROP TABLE IF EXISTS organizations;
+DROP TABLE IF EXISTS users;

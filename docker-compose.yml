@@ -1,0 +1,36 @@
+version: "3.9"
+
+# Local development stack: PostgreSQL + RustFS (S3-compatible object store).
+# Start with `make up`, stop with `make down`.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: flota
+      POSTGRES_PASSWORD: flota
+      POSTGRES_DB: flota
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flota"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: flota-dev
+      RUSTFS_SECRET_KEY: flota-dev-secret
+    ports:
+      - "9000:9000" # S3 API
+      - "9001:9001" # console (not an S3 endpoint)
+    volumes:
+      - rustfsdata:/data
+
+volumes:
+  pgdata:
+  rustfsdata:
