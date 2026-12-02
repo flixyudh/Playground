@@ -14,6 +14,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 
@@ -42,6 +43,12 @@ func main() {
 		SecretKey: envOr("FLOTA_S3_SECRET_KEY", "flota-dev-secret"),
 		Bucket:    envOr("FLOTA_S3_BUCKET", "flota"),
 	})
+	// Fail fast when the object store is down or the bucket is missing —
+	// the same contract Postgres has above — instead of failing cryptically
+	// at first upload. Creates the bucket idempotently when absent.
+	if err := store.EnsureBucket(context.Background()); err != nil {
+		log.Fatalf("storage: %v", err)
+	}
 
 	m := mailer.New(os.Stdout, mailer.FromEnv())
 
