@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createBrowserRouter } from 'react-router-dom';
 import { RequireAuth, RequireOrg } from './routes/guards';
-import { AppLayout } from './components/AppLayout';
+import { AppShell } from './components/AppShell';
 import { DashboardHome, MembersPage, OrgOverview, TokensPage } from './pages/org';
 import { AppsListPage } from './pages/apps';
 import { AppDetailPage } from './pages/app-detail';
@@ -22,24 +22,30 @@ const router = createBrowserRouter([
   { path: '/verify-email', element: <VerifyEmailPage /> },
   { path: '/invite', element: <InviteAcceptPage /> },
   {
+    // One persistent shell: navigating between the index, /settings and the
+    // /:org subtree never unmounts it (guards stay nested below).
     element: <RequireAuth />,
     children: [
-      { path: '/', element: <AppLayout />, children: [{ index: true, element: <DashboardHome /> }] },
-      { path: '/settings', element: <AppLayout />, children: [{ index: true, element: <AccountSettingsPage /> }] },
       {
-        element: <RequireOrg />,
+        element: <AppShell />,
         children: [
+          { path: '/', element: <DashboardHome /> },
+          { path: '/settings', element: <AccountSettingsPage /> },
           {
-            path: '/:org',
-            element: <AppLayout />,
+            element: <RequireOrg />,
             children: [
-              { path: 'overview', element: <OrgOverview /> },
-              { path: 'members', element: <MembersPage /> },
-              { path: 'tokens', element: <TokensPage /> },
-              { path: 'apps', element: <AppsListPage /> },
-              { path: 'apps/:app', element: <AppDetailPage tab="releases" /> },
-              { path: 'apps/:app/analytics', element: <AppDetailPage tab="analytics" /> },
-              { path: 'apps/:app/settings', element: <AppDetailPage tab="settings" /> },
+              {
+                path: '/:org',
+                children: [
+                  { path: 'overview', element: <OrgOverview /> },
+                  { path: 'members', element: <MembersPage /> },
+                  { path: 'tokens', element: <TokensPage /> },
+                  { path: 'apps', element: <AppsListPage /> },
+                  { path: 'apps/:app', element: <AppDetailPage tab="releases" /> },
+                  { path: 'apps/:app/analytics', element: <AppDetailPage tab="analytics" /> },
+                  { path: 'apps/:app/settings', element: <AppDetailPage tab="settings" /> },
+                ],
+              },
             ],
           },
         ],

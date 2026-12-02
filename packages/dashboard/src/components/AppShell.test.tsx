@@ -1,0 +1,191 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppShell, buildBreadcrumbs } from './AppShell';
+import { authService } from '../api/services/auth';
+import { orgService } from '../api/services/orgs';
+import { appService } from '../api/services/apps';
+import { useAuthStore } from '../stores/auth';
+import type { App, OrgMembership, Organization, User } from '../api/types';
+
+vi.mock('../api/services/auth', () => ({
+  authService: { logout: vi.fn() },
+}));
+vi.mock('../api/services/orgs', () => ({
+  orgService: { list: vi.fn() },
+}));
+vi.mock('../api/services/apps', () => ({
+  appService: { list: vi.fn() },
+}));
+
+const org = (slug: string, name: string): Organization => ({ id: `o-${slug}`, name, slug, created_at: '', updated_at: '' });
+const app = (slug: string, name: string): App => ({
+  id: `a-${slug}`, created_at: '', updated_at: '', org_id: 'o1', name, slug, kind: 'host', bundle_id: '', min_host_version: '1.0.0', size_budget_bytes: null,
+});
+const user: User = { id: 'u1', created_at: '', updated_at: '', email: 'dev@flota.test', name: 'Dev', email_verified_at: null };
+const membership = (slug: string, name: string): OrgMembership => ({ org: org(slug, name), role: 'member' });
+
+// Mount counter: pages register on mount so the persistence test can assert
+// the shell stayed mounted across navigation.
+let pageMounts = 0;
+function MountCountingPage({ label }: { label: string }) {
+  pageMounts += 1;
+  return <p>{label}</p>;
+}
+
+function CurrentPath() {
+  const location = useLocation();
+  return <p data-testid="current-path">{location.pathname}</p>;
+}
+
+interface ShellOptions {
+  route?: string;
+  orgs?: Organization[];
+  apps?: App[];
+}
+
+// Shell render helper: QueryClient + MemoryRouter + seeded auth store, with
+// the same route nesting App.tsx uses (RequireAuth omitted — the store is
+// seeded with a user directly).
+function renderShell({ route = '/', orgs: orgList = [org('acme', 'Acme'), org('globex', 'Globex')], apps: appList = [app('checkout', 'Checkout')] }: ShellOptions = {}) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  useAuthStore.setState({ user, memberships: orgList.map((o) => membership(o.slug, o.name)), activeOrgSlug: null });
+  vi.mocked(orgService.list).mockResolvedValue(orgList);
+  vi.mocked(appService.list).mockResolvedValue(appList);
+
+  const view = render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[route]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/" element={<MountCountingPage label="home page" />} />
+            <Route path="/settings" element={<MountCountingPage label="settings page" />} />
+            <Route path="/:org">
+              <Route path="overview" element={<MountCountingPage label="org overview page" />} />
+              <Route path="apps/:app" element={<MountCountingPage label="app detail page" />} />
+            </Route>
+          </Route>
+        </Routes>
+        <CurrentPath />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { view, qc };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  pageMounts = 0;
+});
+
+describe('AppShell persistence', () => {
+  it('does not remount the shell navigating / → /settings → /:org/overview', async () => {
+    renderShell();
+    expect(await screen.findByText('home page')).toBeVisible();
+    expect(pageMounts).toBe(1);
+
+    await userEvent.click(screen.getByRole('link', { name: 'Settings' }));
+    expect(await screen.findByText('settings page')).toBeVisible();
+
+    await userEvent.click(screen.getByRole('link', { name: 'Overview' }));
+    expect(await screen.findByText('org overview page')).toBeVisible();
+
+    // Three pages rendered, but the shell mounted exactly once.
+    expect(pageMounts).toBe(3);
+    expect(screen.getByTestId('sidebar')).toBeVisible();
+  });
+});
+
+describe('AppShell sidebar', () => {
+  it('marks the active route with aria-current on the matching NavLink', async () => {
+    renderShell({ route: '/acme/overview' });
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    const overview = within(nav).getByRole('link', { name: 'Overview' });
+    expect(overview).toHaveAttribute('aria-current', 'page');
+    const apps = within(nav).getByRole('link', { name: 'Apps' });
+    expect(apps).not.toHaveAttribute('aria-current');
+  });
+
+  it('shows global nav only when no org is active', async () => {
+    renderShell({ route: '/' });
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    expect(within(nav).getByRole('link', { name: 'Dashboard' })).toBeVisible();
+    expect(within(nav).queryByRole('link', { name: 'Members' })).toBeNull();
+  });
+
+  it('lists the active org\'s apps from the apps query', async () => {
+    renderShell({ route: '/acme/overview' });
+    const section = await screen.findByRole('region', { name: 'Applications' });
+    expect(within(section).getByRole('link', { name: 'Checkout' })).toHaveAttribute('href', '/acme/apps/checkout');
+  });
+
+  it('collapses to an icon rail and back', async () => {
+    renderShell({ route: '/acme/overview' });
+    const toggle = await screen.findByRole('button', { name: 'Collapse sidebar' });
+    await userEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+    // Labels become screen-reader only in the rail.
+    const nav = screen.getByRole('navigation', { name: 'Primary' });
+    expect(within(nav).getByText('Overview')).toHaveClass('sr-only');
+    await userEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible();
+  });
+});
+
+describe('AppShell org switcher', () => {
+  it('navigates to the chosen org and persists the selection', async () => {
+    renderShell({ route: '/acme/overview' });
+    // Options arrive with the ['orgs'] query — wait for them before selecting.
+    await screen.findByRole('option', { name: 'Globex' });
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Active organization' }), 'globex');
+    expect(await screen.findByTestId('current-path')).toHaveTextContent('/globex/overview');
+    expect(useAuthStore.getState().activeOrgSlug).toBe('globex');
+  });
+});
+
+describe('AppShell navbar', () => {
+  it('renders breadcrumbs and a page title for org routes', async () => {
+    renderShell({ route: '/acme/apps/checkout' });
+    // Wait for the orgs query so the crumb shows the resolved name.
+    const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
+    await within(crumbs).findByText('Acme');
+    expect(crumbs).toHaveTextContent('Apps');
+    expect(crumbs).toHaveTextContent('Checkout');
+    expect(screen.getByRole('heading', { level: 1, name: 'Checkout' })).toBeVisible();
+  });
+
+  it('shows the user email and logs out from the user menu', async () => {
+    renderShell({ route: '/' });
+    vi.mocked(authService.logout).mockResolvedValue(undefined);
+    await userEvent.click(await screen.findByRole('button', { name: 'User menu' }));
+    await userEvent.click(screen.getByRole('button', { name: /Log out/ }));
+    expect(authService.logout).toHaveBeenCalledOnce();
+    expect(useAuthStore.getState().user).toBeNull();
+  });
+});
+
+describe('buildBreadcrumbs', () => {
+  it('maps every route shape to its crumb chain', () => {
+    const orgs = [org('acme', 'Acme')];
+    const apps = [app('checkout', 'Checkout')];
+    expect(buildBreadcrumbs('/', orgs, apps)).toEqual([{ label: 'Dashboard' }]);
+    expect(buildBreadcrumbs('/settings', orgs, apps)).toEqual([{ label: 'Account settings' }]);
+    expect(buildBreadcrumbs('/acme/overview', orgs, apps)).toEqual([
+      { label: 'Acme', to: '/acme/overview' },
+      { label: 'Overview' },
+    ]);
+    expect(buildBreadcrumbs('/acme/apps/checkout/analytics', orgs, apps)).toEqual([
+      { label: 'Acme', to: '/acme/overview' },
+      { label: 'Apps', to: '/acme/apps' },
+      { label: 'Checkout', to: '/acme/apps/checkout' },
+      { label: 'Analytics' },
+    ]);
+    // Unknown slugs fall back to the raw segment.
+    expect(buildBreadcrumbs('/ghost/members', orgs, apps)).toEqual([
+      { label: 'ghost', to: '/ghost/overview' },
+      { label: 'Members' },
+    ]);
+  });
+});

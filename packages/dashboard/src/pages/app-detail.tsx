@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { NavLink, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { appService } from '../api/services/apps';
 import { releaseService, uploadArtifact } from '../api/services/releases';
@@ -65,21 +65,23 @@ export function AppDetailPage({ tab }: { tab: AppTab }) {
     <div className="space-y-6">
       <header>
         <p className="text-sm text-slate-500">
-          <Link to={`/${org}/apps`} className="hover:underline">Apps</Link> / {app.data.name}
+          {app.data.kind} · {app.data.bundle_id || app.data.slug} · min host {app.data.min_host_version}
         </p>
-        <h1 className="text-xl font-semibold text-slate-900">{app.data.name}</h1>
-        <p className="text-xs text-slate-500">{app.data.kind} · {app.data.bundle_id || app.data.slug} · min host {app.data.min_host_version}</p>
       </header>
       <div className="flex items-center justify-between gap-4">
         <nav className="flex gap-4 border-b border-slate-200 text-sm">
           {APP_TABS.map((t) => (
-            <Link
+            <NavLink
               key={t.key}
               to={`/${org}/apps/${appSlug}${t.key === 'releases' ? '' : `/${t.key}`}${env === 'all' ? '' : `?env=${env}`}`}
-              className={tab === t.key ? 'border-b-2 border-indigo-600 pb-2 font-medium text-indigo-700' : 'pb-2 text-slate-600 hover:text-slate-900'}
+              className={({ isActive }) =>
+                isActive
+                  ? 'border-b-2 border-indigo-600 pb-2 font-medium text-indigo-700'
+                  : 'pb-2 text-slate-600 hover:text-slate-900'
+              }
             >
               {t.label}
-            </Link>
+            </NavLink>
           ))}
         </nav>
         <EnvironmentSwitcher value={env} onChange={setEnv} />

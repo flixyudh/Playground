@@ -79,7 +79,6 @@ export function AccountSettingsPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="text-xl font-semibold text-slate-900">Account settings</h1>
       <SessionsCard />
       <Card>
         <h3 className="font-medium text-slate-900">Profile</h3>
