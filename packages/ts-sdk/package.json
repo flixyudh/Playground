@@ -1,0 +1,39 @@
+{
+  "name": "@flota/sdk",
+  "version": "0.1.0",
+  "description": "FLOTA TypeScript SDK — Re.Pack pure-runtime resolve, bundle fetch, and analytics for React Native hosts. Zero runtime dependencies.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "pnpm typecheck && pnpm test"
+  },
+  "peerDependencies": {
+    "@callstack/repack": ">=3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@callstack/repack": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.9"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

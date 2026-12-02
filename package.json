@@ -1,0 +1,9 @@
+{
+  "name": "flota",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "check": "pnpm -r check",
+    "build": "pnpm -r build"
+  }
+}
