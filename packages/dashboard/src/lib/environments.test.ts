@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS, groupChannelsByEnvironment, isEnvironment, laterEnvironments, promotedFromVersion } from './environments';
 import type { Channel, Release } from '../api/types';
 
-const channel = (name: string): Channel => ({ id: `ch-${name}`, app_id: 'app1', name, target_release_id: null, created_at: '', updated_at: '' });
+const channel = (name: string): Channel => ({ id: `ch-${name}`, app_id: 'app1', name, target_release_id: null, rollout_percentage: 100, created_at: '', updated_at: '' });
 const rel = (id: string, version: string, promotedFrom: string | null = null): Release => ({
   id, app_id: 'app1', version, platform: 'ios', runtime: 'hermes', status: 'published', release_channel: 'production',
   mf_manifest_key: '', published_at: null, rolled_back_at: null, promoted_from_release_id: promotedFrom, created_by: null, created_at: '', updated_at: '',

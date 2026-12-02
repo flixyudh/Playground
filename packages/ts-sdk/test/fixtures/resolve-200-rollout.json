@@ -1,0 +1,9 @@
+{
+  "app": "checkout-mini",
+  "release": "2026.12.02-1",
+  "channel": "production",
+  "entry": "https://rustfs.internal:9000/flota/org-acme/app-checkout/2026.12.02-1/ios/hermes/mf-manifest.json?sig=9f2a1b3c&exp=300",
+  "integrity": { "sha256": "9f2a1b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f70819a2b3c4d5e6f70" },
+  "cache": { "maxAgeSec": 60 },
+  "rollout": { "percentage": 25, "in_cohort": true }
+}

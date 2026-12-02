@@ -172,9 +172,10 @@ type ReleaseArtifact struct {
 
 type Channel struct {
 	Base
-	AppID           uuid.UUID  `gorm:"type:uuid;uniqueIndex:idx_channel_app_name" json:"app_id"`
-	Name            string     `gorm:"uniqueIndex:idx_channel_app_name" json:"name"`
-	TargetReleaseID *uuid.UUID `gorm:"type:uuid" json:"target_release_id"`
+	AppID             uuid.UUID  `gorm:"type:uuid;uniqueIndex:idx_channel_app_name" json:"app_id"`
+	Name              string     `gorm:"uniqueIndex:idx_channel_app_name" json:"name"`
+	TargetReleaseID   *uuid.UUID `gorm:"type:uuid" json:"target_release_id"`
+	RolloutPercentage int        `gorm:"not null;default:100" json:"rollout_percentage"`
 }
 
 // Environments are reserved channel namespaces, auto-provisioned per app at

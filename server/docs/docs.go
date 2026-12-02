@@ -799,6 +799,49 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/orgs/{slug}/apps/{app}/channels/{channel}": {
+            "patch": {
+                "description": "Sets the share of devices that resolve the channel target (0-100). Below 100, out-of-cohort devices fall back to the channel's previous servable release instead of erroring. Raising the percentage only adds devices; v1 has no force flags or auto-halt.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "channels"
+                ],
+                "summary": "Update a channel's staged-rollout percentage",
+                "parameters": [
+                    {
+                        "description": "Rollout percentage",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server_internal_api.updateChannelReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/flota_server_internal_domain.Channel"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/orgs/{slug}/apps/{app}/device-key": {
             "post": {
                 "tags": [
@@ -1501,6 +1544,9 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "rollout_percentage": {
+                    "type": "integer"
+                },
                 "target_release_id": {
                     "type": "string"
                 },
@@ -1725,6 +1771,20 @@ const docTemplate = `{
                 },
                 "release": {
                     "type": "string"
+                },
+                "rollout": {
+                    "$ref": "#/definitions/server_internal_api.ResolveRollout"
+                }
+            }
+        },
+        "server_internal_api.ResolveRollout": {
+            "type": "object",
+            "properties": {
+                "in_cohort": {
+                    "type": "boolean"
+                },
+                "percentage": {
+                    "type": "integer"
                 }
             }
         },
@@ -2204,6 +2264,17 @@ const docTemplate = `{
             "properties": {
                 "token": {
                     "type": "string"
+                }
+            }
+        },
+        "server_internal_api.updateChannelReq": {
+            "type": "object",
+            "required": [
+                "rollout_percentage"
+            ],
+            "properties": {
+                "rollout_percentage": {
+                    "type": "integer"
                 }
             }
         },

@@ -79,6 +79,8 @@ export function isResolveResponse(value: unknown): value is ResolveResponse {
   const v = value as Record<string, unknown>;
   const integrity = v.integrity as Record<string, unknown> | undefined;
   const cache = v.cache as Record<string, unknown> | undefined;
+  // rollout is optional (only present during an active staged rollout);
+  // a malformed one is tolerated on read-back — the server owns bucketing.
   return (
     typeof v.app === 'string' &&
     typeof v.release === 'string' &&

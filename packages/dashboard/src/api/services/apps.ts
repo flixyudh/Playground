@@ -32,6 +32,8 @@ export const appService = {
   listChannels: (org: string, app: string): Promise<Channel[]> => api.get<Channel[]>(`/orgs/${org}/apps/${app}/channels`).then((r) => r.data),
   createChannel: (org: string, app: string, name: string): Promise<Channel> =>
     api.post<Channel>(`/orgs/${org}/apps/${app}/channels`, { name }).then((r) => r.data),
+  updateChannelRollout: (org: string, app: string, channel: string, rolloutPercentage: number): Promise<Channel> =>
+    api.patch<Channel>(`/orgs/${org}/apps/${app}/channels/${channel}`, { rollout_percentage: rolloutPercentage }).then((r) => r.data),
 
   // Device inventory (paginated). limit default 50, max 200.
   listDevices: (org: string, app: string, limit = 50, offset = 0): Promise<DeviceList> =>

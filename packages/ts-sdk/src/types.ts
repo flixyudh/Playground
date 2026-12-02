@@ -93,6 +93,8 @@ export interface Channel extends Timestamped {
   app_id: string;
   name: string;
   target_release_id: string | null;
+  /** Staged-rollout share of devices resolving the target (0-100, default 100). */
+  rollout_percentage: number;
 }
 
 // --- Device surface (per-app key, X-FloTA-App-Key) ---
@@ -109,6 +111,12 @@ export interface ResolveResponse {
   entry: string;
   integrity: { sha256: string };
   cache: { maxAgeSec: number };
+  /**
+   * Staged-rollout state, present only while a rollout is active on the
+   * channel (< 100%). Read-only: the server buckets devices — the SDK
+   * never decides cohorts client-side.
+   */
+  rollout?: { percentage: number; in_cohort: boolean };
 }
 
 export interface ResolveParams {

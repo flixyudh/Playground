@@ -226,6 +226,19 @@ export class FlotaClient {
     });
   }
 
+  /**
+   * Set a channel's staged-rollout percentage (0-100). Below 100 the server
+   * buckets devices and serves out-of-cohort devices the channel's previous
+   * servable release; the SDK never buckets client-side.
+   */
+  updateChannelRollout(orgSlug: string, appSlug: string, channel: string, rolloutPercentage: number): Promise<Channel> {
+    return this.req<Channel>({
+      method: 'PATCH',
+      path: `${V1}/orgs/${orgSlug}/apps/${appSlug}/channels/${channel}`,
+      body: { rollout_percentage: rolloutPercentage },
+    });
+  }
+
   // --- releases ---
 
   listReleases(orgSlug: string, appSlug: string): Promise<Release[]> {

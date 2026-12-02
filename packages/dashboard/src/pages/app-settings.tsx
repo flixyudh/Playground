@@ -4,6 +4,7 @@ import { appService } from '../api/services/apps';
 import { useAuthStore } from '../stores/auth';
 import { canPerform } from '../lib/roles';
 import { groupChannelsByEnvironment } from '../lib/environments';
+import { RolloutControl } from '../components/RolloutControl';
 import { Alert, Button, Card, EmptyState, Field, Input, Spinner } from '../components/ui';
 import { toApiError } from '../api/client';
 
@@ -70,9 +71,12 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
                 </p>
                 <ul className="divide-y">
                   {group.channels.map((c) => (
-                    <li key={c.id} className="flex items-center justify-between py-1.5">
-                      <span className="font-medium">{c.name}</span>
-                      <span className="text-xs text-slate-500">{c.target_release_id ? 'targeting a release' : 'no target yet'}</span>
+                    <li key={c.id} className="py-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium">{c.name}</span>
+                        <span className="text-xs text-slate-500">{c.target_release_id ? 'targeting a release' : 'no target yet'}</span>
+                      </div>
+                      <RolloutControl org={org} appSlug={appSlug} channel={c} />
                     </li>
                   ))}
                 </ul>

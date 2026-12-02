@@ -50,6 +50,19 @@ describe('DeviceClient.resolve — pinned contract', () => {
     expect(res.app).toBe('checkout-mini');
   });
 
+  it('surfaces rollout fields read-only when the server sends them', async () => {
+    const rollout200 = (await fixture('resolve-200-rollout.json')) as ResolveResponse;
+    const impl = vi.fn().mockResolvedValue(okResponse(rollout200));
+    const client = clientFor(impl);
+    const res = await client.resolve({ deviceId: '018f0000-0000-7000-8000-000000000000' });
+    expect(res.rollout).toEqual({ percentage: 25, in_cohort: true });
+    // Old fixtures (no rollout key) still parse — the field is optional.
+    expect(resolve200.rollout).toBeUndefined();
+    // The guard accepts both shapes for cache read-back.
+    expect(isResolveResponse(rollout200)).toBe(true);
+    expect(isResolveResponse(resolve200)).toBe(true);
+  });
+
   it('sends the app key header and query params (GET /device/v1/resolve)', async () => {
     const impl = vi.fn().mockResolvedValue(okResponse(resolve200));
     const client = clientFor(impl);
