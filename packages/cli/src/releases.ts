@@ -5,10 +5,11 @@
  */
 
 import type { FlotaClient, Release, ReleaseArtifact } from '@flota/sdk';
+import { canPromoteTo, isEnvironment, ENVIRONMENTS } from '@flota/sdk';
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
-import { toCliError } from './errors.js';
+import { toCliError, CliError } from './errors.js';
 import {
   artifactRows,
   channelRows,
@@ -301,6 +302,57 @@ export async function runPublish(
       sink(`published release ${id} (channel ${release.release_channel})`);
     }
     return release;
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
+
+// --- promote ---
+
+export interface PromoteResult {
+  promoted: boolean;
+  release: Release | null;
+}
+
+/**
+ * Promote a release to a later environment (staging → beta → production).
+ * The SDK's promoteRelease posts to the server's org/app-scoped route; the
+ * server is authoritative on legality (CanPromote) — the client-side guard
+ * below only refuses early with a better message, mirroring the same rule.
+ */
+export async function runReleasePromote(
+  client: FlotaClient,
+  org: string,
+  app: string,
+  id: string,
+  toEnv: string,
+  printOpts: PrintOptions,
+): Promise<PromoteResult> {
+  try {
+    if (!isEnvironment(toEnv)) {
+      throw new CliError(`--to must be one of: ${ENVIRONMENTS.join(', ')}`, 1);
+    }
+    const { release } = await client.getRelease(id);
+    const from = release.release_channel;
+    if (isEnvironment(from) && !canPromoteTo(from, toEnv)) {
+      throw new CliError(
+        from === toEnv
+          ? `release ${id} is already on ${from} — nothing to promote`
+          : `cannot promote backward (${from} → ${toEnv}) — use 'flota releases rollback' to move backward`,
+        1,
+      );
+    }
+    const promoted = await client.promoteRelease(org, app, id, toEnv);
+    if (!printOpts.json) {
+      const sink = printOpts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+      sink(
+        `promoted ${release.version} (${id}) → ${toEnv} as ${promoted.id}` +
+          (promoted.promoted_from_release_id ? ` (promoted from ${promoted.promoted_from_release_id})` : ''),
+      );
+    } else {
+      printJson(promoted, printOpts);
+    }
+    return { promoted: true, release: promoted };
   } catch (err) {
     throw toCliError(err);
   }

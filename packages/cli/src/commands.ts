@@ -32,6 +32,7 @@ import {
   runReleaseDelete,
   runReleaseDiff,
   runReleaseList,
+  runReleasePromote,
   runReleaseShow,
   runReleaseUpload,
   runRollback,
@@ -520,6 +521,22 @@ export async function main(argv: string[]): Promise<number> {
     if (!rolled.rolled && !global.json) {
       process.stdout.write('rollback cancelled — nothing changed\n');
     }
+  });
+
+  addGlobal(
+    releases
+      .command('promote <id> [app]')
+      .description('promote a release to a later environment (staging → beta → production)')
+      .option('--org <slug>', 'org slug (default: current org)')
+      .requiredOption('--to <env>', 'target environment: staging, beta, or production'),
+  ).action(async (id: string, appSlug: string | undefined, opts: GlobalOptions & { org?: string; to: string }) => {
+    const { client, config, opts: global } = await createContext(opts);
+    if (!appSlug) {
+      throw new Error('app slug is required — pass it as the second argument, e.g. flota releases promote <id> <app> --to beta');
+    }
+    await runReleasePromote(client, requireOrg(config.currentOrg, opts.org), appSlug, id, opts.to, {
+      json: global.json,
+    });
   });
 
   // --- channels ---

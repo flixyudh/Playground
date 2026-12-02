@@ -90,6 +90,10 @@ export function fakeClient(overrides: Partial<Record<keyof FlotaClient, unknown>
       artifacts: [],
     })),
     publish: vi.fn(async (id: string) => makeRelease(id, '1.0.0', 'published')),
+    promoteRelease: vi.fn(async (_org: string, _app: string, id: string, to: string) => ({
+      ...makeRelease('rel-promoted', '1.0.0', 'published', to),
+      promoted_from_release_id: id,
+    })),
     rollback: vi.fn(async (id: string) => makeRelease(id, '1.0.0', 'rolled_back')),
     deleteRelease: vi.fn(async () => ({ deleted: true })),
     uploadRelease: vi.fn(async () => ({
