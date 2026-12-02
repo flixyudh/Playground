@@ -42,7 +42,9 @@ type Client struct {
 	deviceKey  string // X-FloTA-App-Key, per-app device identity
 	maxRetries int
 	retryBase  time.Duration
+	resolveTTL time.Duration // negative disables resolve caching
 	userAgent  string
+	cache      *resolveCache
 }
 
 // ClientOptions configures a Client. Zero values fall back to defaults.
@@ -62,6 +64,10 @@ type ClientOptions struct {
 	MaxRetries int
 	// RetryBase is the first backoff duration. 0 means DefaultRetryBase.
 	RetryBase time.Duration
+	// ResolveTTL bounds how long Resolve serves a cached response before
+	// refetching. 0 means DefaultResolveTTL; a negative value disables
+	// resolve caching.
+	ResolveTTL time.Duration
 }
 
 // NewClient builds a Client. Both auth kinds may be set when a process acts
@@ -94,7 +100,9 @@ func NewClient(opts ClientOptions) (*Client, error) {
 		deviceKey:  opts.DeviceKey,
 		maxRetries: retries,
 		retryBase:  base_,
+		resolveTTL: opts.ResolveTTL,
 		userAgent:  "flota-sdk-go/" + Version,
+		cache:      newResolveCache(opts.ResolveTTL),
 	}, nil
 }
 
@@ -212,9 +220,23 @@ type ResolveOptions struct {
 // manifest entry URL, the expected bundle integrity hash, and cache policy.
 // 404 (no published release) surfaces as *APIError, not as a miss sentinel —
 // the reporter records resolve_miss from the caller side.
+//
+// Caching mirrors the TS DeviceClient with a TTL on top: a successful
+// response is cached per resolve-options key and served fresh within TTL;
+// a network-level failure (after the retry budget) falls back to the last
+// cached response for that key regardless of age, or an *OfflineError when
+// none exists; API errors (401 unknown key, 404 resolve miss, 409
+// constraint) always propagate as *APIError.
 func (c *Client) Resolve(ctx context.Context, opts ResolveOptions) (*ResolveResponse, error) {
 	if opts.App == "" {
 		return nil, errors.New("flota: ResolveOptions.App is required")
+	}
+	key := resolveCacheKey(opts)
+	if c.resolveTTL >= 0 {
+		if res, ok := c.cache.fresh(key); ok {
+			out := res // a copy: callers must not mutate shared cache state
+			return &out, nil
+		}
 	}
 	q := url.Values{}
 	q.Set("app", opts.App)
@@ -223,11 +245,36 @@ func (c *Client) Resolve(ctx context.Context, opts ResolveOptions) (*ResolveResp
 	setIfNotEmpty(q, "runtime", opts.Runtime)
 	setIfNotEmpty(q, "hostVersion", opts.HostVersion)
 	out := ResolveResponse{}
-	if err := c.do(ctx, http.MethodGet, "/device/v1/resolve", q, nil, &out); err != nil {
-		return nil, err
+	err := c.do(ctx, http.MethodGet, "/device/v1/resolve", q, nil, &out)
+	if err == nil {
+		c.cache.put(key, out)
+		return &out, nil
 	}
-	return &out, nil
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		return nil, apiErr // server answered: never mask its verdict with a cache hit
+	}
+	if res, ok := c.cache.lastGood(key); ok {
+		fallback := res
+		return &fallback, nil
+	}
+	return nil, &OfflineError{Key: key, Err: err}
 }
+
+// OfflineError reports a resolve that failed at the network level (after the
+// retry budget) with no last-good cached response to fall back on. It
+// mirrors the TS SDK's OfflineError. API errors (the server answered) are
+// *APIError, never OfflineError.
+type OfflineError struct {
+	Key string // the resolve-options cache key that missed
+	Err error  // the underlying transport error
+}
+
+func (e *OfflineError) Error() string {
+	return fmt.Sprintf("flota: network unavailable and no cached resolve for %q: %v", e.Key, e.Err)
+}
+
+func (e *OfflineError) Unwrap() error { return e.Err }
 
 // ResolveResponse is the wire contract every device depends on — a valid
 // MF-2 remote definition the host feeds into the federation runtime. Field
