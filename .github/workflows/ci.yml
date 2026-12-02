@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  # Server module (root go.mod). Mirrors `pnpm go:check`:
+  # build → vet → test → swagger regeneration, then fails on any drift
+  # in the committed docs under server/docs.
+  go:
+    name: go
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Install swag
+        run: go install github.com/swaggo/swag/cmd/swag@v1.16.6
+      - name: Regenerate swagger docs
+        run: |
+          swag fmt --dir server/internal/api
+          swag init --parseDependency --dir . --generalInfo server/cmd/flota/main.go --output server/docs --outputTypes "go,json,yaml"
+      - name: Fail on swagger drift
+        run: git diff --exit-code server/docs
+
+  # packages/go-sdk is a separate Go 1.23 module (flota-sdk), not covered
+  # by the root module or the workspace check.
+  go-sdk:
+    name: go-sdk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: packages/go-sdk/go.mod
+          cache-dependency-path: packages/go-sdk/go.sum
+      - run: go build ./...
+        working-directory: packages/go-sdk
+      - run: go test ./...
+        working-directory: packages/go-sdk
+
+  # JS workspace (ts-sdk, cli, dashboard). The build step comes first
+  # because packages/cli typechecks against @flota/sdk's dist output.
+  js:
+    name: js
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - run: pnpm -r check
+
+  # Guards the Docker quickstart path (multi-stage Dockerfile).
+  docker:
+    name: docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t flota-ci .
