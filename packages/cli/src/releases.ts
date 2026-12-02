@@ -307,6 +307,74 @@ export async function runPublish(
   }
 }
 
+// --- watch ---
+
+/** Statuses that end a watch; only `draft` keeps polling. */
+const TERMINAL_STATUSES: ReadonlySet<Release['status']> = new Set([
+  'published',
+  'superseded',
+  'rolled_back',
+  'deleted',
+]);
+
+/** Pure: clamp a poll interval to the 500ms floor (--interval min). */
+export function clampIntervalMs(ms: number): number {
+  return Math.max(500, ms);
+}
+
+export interface WatchOptions extends PrintOptions {
+  /** Milliseconds between polls (clamped to a 500ms floor). */
+  intervalMs: number;
+  /** Milliseconds before giving up with a non-zero exit. */
+  timeoutMs: number;
+  /** Injectable delay for tests; defaults to a real setTimeout. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Injectable clock for tests; defaults to Date.now. */
+  now?: () => number;
+}
+
+/**
+ * Poll a release until its status is terminal, printing each status change.
+ * --json suppresses the transition lines and emits exactly one final object;
+ * the timeout fires only after a non-terminal poll, so an already-terminal
+ * release exits 0 on the first poll.
+ */
+export async function runReleaseWatch(
+  client: FlotaClient,
+  id: string,
+  opts: WatchOptions,
+): Promise<Release> {
+  const sink = opts.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = opts.now ?? Date.now;
+  try {
+    const start = now();
+    let last: Release['status'] | null = null;
+    for (;;) {
+      const { release } = await client.getRelease(id);
+      if (release.status !== last) {
+        last = release.status;
+        if (!opts.json) {
+          sink(`release ${id} (v${release.version}) status: ${release.status}`);
+        }
+      }
+      if (TERMINAL_STATUSES.has(release.status)) {
+        if (opts.json) printJson(release, opts);
+        return release;
+      }
+      if (now() - start >= opts.timeoutMs) {
+        throw new CliError(
+          `watch timed out after ${opts.timeoutMs}ms — release ${id} is still '${release.status}'`,
+          1,
+        );
+      }
+      await sleep(opts.intervalMs);
+    }
+  } catch (err) {
+    throw toCliError(err);
+  }
+}
+
 // --- promote ---
 
 export interface PromoteResult {
