@@ -141,7 +141,8 @@ func TestPromoteAcrossEnvironments(t *testing.T) {
 }
 
 // TestPromoteRefusals: draft sources are not servable; a missing target
-// channel is a 404; a non-admin is a 403.
+// channel is a 404. Promotion is open to every org role (OD-2), so the
+// final section pins that a member CAN promote inside their own org.
 func TestPromoteRefusals(t *testing.T) {
 	e := testEnvFor(t)
 	orgSlug, appSlug, _ := setupReleaseApp(t, e, "refuse")
@@ -172,7 +173,7 @@ func TestPromoteRefusals(t *testing.T) {
 		t.Fatalf("cross-app release promote: want 404, got %d", code)
 	}
 
-	// 403: a member (not admin/owner) may not promote.
+	// 201: open permissions — a member may promote a published release.
 	code, body = e.doJSON(t, "POST", "/api/v1/orgs/"+orgSlug+"/invitations",
 		`{"email":"`+uniqEmail("member")+`","role":"member"}`)
 	if code != http.StatusCreated {
@@ -185,8 +186,8 @@ func TestPromoteRefusals(t *testing.T) {
 		t.Fatalf("accept invitation: got %d %s", code, body)
 	}
 	code, _ = member.doJSON(t, "POST", promotePath+draft.ID+"/promote", `{"to":"beta"}`)
-	if code != http.StatusForbidden {
-		t.Fatalf("member promote: want 403, got %d", code)
+	if code != http.StatusCreated {
+		t.Fatalf("member promote: want 201, got %d", code)
 	}
 }
 

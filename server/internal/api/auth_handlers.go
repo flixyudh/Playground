@@ -70,7 +70,7 @@ func (d Deps) handleRegister(c *gin.Context) {
 		return
 	}
 	user := domain.User{Email: req.Email, Name: req.Name, PasswordHash: hash}
-	if err := d.DB.Create(&user).Error; err != nil {
+	if err := d.db(c).Create(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
 			fail(c, http.StatusConflict, "email already registered")
 			return
@@ -78,7 +78,7 @@ func (d Deps) handleRegister(c *gin.Context) {
 		failDB(c, err)
 		return
 	}
-	if err := d.sendEmailVerification(&user); err != nil {
+	if err := d.sendEmailVerification(c, &user); err != nil {
 		failDB(c, err)
 		return
 	}
@@ -86,7 +86,7 @@ func (d Deps) handleRegister(c *gin.Context) {
 }
 
 // sendEmailVerification mints a single-use token and mails the link.
-func (d Deps) sendEmailVerification(user *domain.User) error {
+func (d Deps) sendEmailVerification(c *gin.Context, user *domain.User) error {
 	raw, err := auth.RandomToken(32)
 	if err != nil {
 		return err
@@ -96,11 +96,11 @@ func (d Deps) sendEmailVerification(user *domain.User) error {
 		TokenHash: auth.HashToken(raw),
 		ExpiresAt: timeNow().Add(24 * time.Hour),
 	}
-	if err := d.DB.Create(&v).Error; err != nil {
+	if err := d.db(c).Create(&v).Error; err != nil {
 		return err
 	}
 	link := d.Cfg.BaseURL + "/verify-email?token=" + raw
-	return d.Mailer.Send(user.Email, "Verify your FLOTA email",
+	return d.Mailer.Send(c.Request.Context(), user.Email, "Verify your FLOTA email",
 		"Welcome to FLOTA. Verify your email:\n"+link+"\nThis link expires in 24 hours.")
 }
 
@@ -120,7 +120,7 @@ func (d Deps) handleVerifyEmail(c *gin.Context) {
 		return
 	}
 	v := domain.EmailVerification{}
-	if err := d.DB.First(&v, "token_hash = ?", auth.HashToken(req.Token)).Error; err != nil {
+	if err := d.db(c).First(&v, "token_hash = ?", auth.HashToken(req.Token)).Error; err != nil {
 		fail(c, http.StatusBadRequest, "invalid verification token")
 		return
 	}
@@ -129,7 +129,7 @@ func (d Deps) handleVerifyEmail(c *gin.Context) {
 		return
 	}
 	now := timeNow()
-	if err := d.DB.Transaction(func(tx *gorm.DB) error {
+	if err := d.db(c).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&v).Updates(map[string]any{"verified_at": &now}).Error; err != nil {
 			return err
 		}
@@ -159,13 +159,13 @@ func (d Deps) handleResendVerification(c *gin.Context) {
 		return
 	}
 	user := domain.User{}
-	if err := d.DB.First(&user, "email = ?", req.Email).Error; err != nil {
+	if err := d.db(c).First(&user, "email = ?", req.Email).Error; err != nil {
 		// Do not reveal whether the account exists.
 		c.JSON(http.StatusOK, gin.H{"sent": true})
 		return
 	}
 	if user.EmailVerifiedAt == nil {
-		if err := d.sendEmailVerification(&user); err != nil {
+		if err := d.sendEmailVerification(c, &user); err != nil {
 			failDB(c, err)
 			return
 		}
@@ -186,7 +186,7 @@ func (d Deps) issueSession(c *gin.Context, user *domain.User) error {
 		IP:               c.ClientIP(),
 		ExpiresAt:        timeNow().Add(d.Cfg.Cookie.RefreshTTL),
 	}
-	if err := d.DB.Create(&session).Error; err != nil {
+	if err := d.db(c).Create(&session).Error; err != nil {
 		return err
 	}
 	access, err := auth.SignAccessToken(d.Cfg.JWTSecret, user.ID, session.ID, d.Cfg.Cookie.AccessTTL)
@@ -213,7 +213,7 @@ func (d Deps) handleLogin(c *gin.Context) {
 		return
 	}
 	user := domain.User{}
-	if err := d.DB.First(&user, "email = ?", req.Email).Error; err != nil {
+	if err := d.db(c).First(&user, "email = ?", req.Email).Error; err != nil {
 		fail(c, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
@@ -245,7 +245,7 @@ func (d Deps) handleRefresh(c *gin.Context) {
 		return
 	}
 	session := domain.Session{}
-	if err := d.DB.First(&session, "refresh_token_hash = ?", auth.HashToken(refresh)).Error; err != nil {
+	if err := d.db(c).First(&session, "refresh_token_hash = ?", auth.HashToken(refresh)).Error; err != nil {
 		fail(c, http.StatusUnauthorized, "invalid refresh token")
 		return
 	}
@@ -267,7 +267,7 @@ func (d Deps) handleRefresh(c *gin.Context) {
 		IP:               session.IP,
 		ExpiresAt:        timeNow().Add(d.Cfg.Cookie.RefreshTTL),
 	}
-	err = d.DB.Transaction(func(tx *gorm.DB) error {
+	err = d.db(c).Transaction(func(tx *gorm.DB) error {
 		// Revoke-in-place by rewriting the session row keeps one session per
 		// login; the UNIQUE hash swap rejects the old token immediately.
 		return tx.Model(&session).Updates(map[string]any{
@@ -282,7 +282,7 @@ func (d Deps) handleRefresh(c *gin.Context) {
 		return
 	}
 	user := domain.User{}
-	if err := d.DB.First(&user, "id = ?", session.UserID).Error; err != nil {
+	if err := d.db(c).First(&user, "id = ?", session.UserID).Error; err != nil {
 		fail(c, http.StatusUnauthorized, "invalid session")
 		return
 	}
@@ -304,7 +304,7 @@ func (d Deps) handleRefresh(c *gin.Context) {
 //	@Router		/api/v1/auth/logout [post]
 func (d Deps) handleLogout(c *gin.Context) {
 	if refresh, err := c.Cookie(auth.RefreshCookieName); err == nil && refresh != "" {
-		d.DB.Model(&domain.Session{}).
+		d.db(c).Model(&domain.Session{}).
 			Where("refresh_token_hash = ? AND revoked_at IS NULL", auth.HashToken(refresh)).
 			Update("revoked_at", timeNow())
 	}
@@ -329,7 +329,7 @@ func (d Deps) handleForgotPassword(c *gin.Context) {
 		return
 	}
 	user := domain.User{}
-	if err := d.DB.First(&user, "email = ?", req.Email).Error; err != nil {
+	if err := d.db(c).First(&user, "email = ?", req.Email).Error; err != nil {
 		// Existence is not disclosed.
 		c.JSON(http.StatusOK, gin.H{"sent": true})
 		return
@@ -344,12 +344,12 @@ func (d Deps) handleForgotPassword(c *gin.Context) {
 		TokenHash: auth.HashToken(raw),
 		ExpiresAt: timeNow().Add(time.Hour),
 	}
-	if err := d.DB.Create(&reset).Error; err != nil {
+	if err := d.db(c).Create(&reset).Error; err != nil {
 		failDB(c, err)
 		return
 	}
 	link := d.Cfg.BaseURL + "/reset-password?token=" + raw
-	if err := d.Mailer.Send(user.Email, "Reset your FLOTA password",
+	if err := d.Mailer.Send(c.Request.Context(), user.Email, "Reset your FLOTA password",
 		"Reset your password (single-use, expires in 1 hour):\n"+link+"\nIf you did not request this, ignore this email."); err != nil {
 		failDB(c, err)
 		return
@@ -373,7 +373,7 @@ func (d Deps) handleResetPassword(c *gin.Context) {
 		return
 	}
 	reset := domain.PasswordReset{}
-	if err := d.DB.First(&reset, "token_hash = ?", auth.HashToken(req.Token)).Error; err != nil {
+	if err := d.db(c).First(&reset, "token_hash = ?", auth.HashToken(req.Token)).Error; err != nil {
 		fail(c, http.StatusBadRequest, "invalid reset token")
 		return
 	}
@@ -387,7 +387,7 @@ func (d Deps) handleResetPassword(c *gin.Context) {
 		return
 	}
 	now := timeNow()
-	err = d.DB.Transaction(func(tx *gorm.DB) error {
+	err = d.db(c).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&reset).Updates(map[string]any{"used_at": &now}).Error; err != nil {
 			return err
 		}
@@ -431,13 +431,13 @@ func (d Deps) handleChangePassword(c *gin.Context) {
 		failDB(c, err)
 		return
 	}
-	if err := d.DB.Model(user).Update("password_hash", hash).Error; err != nil {
+	if err := d.db(c).Model(user).Update("password_hash", hash).Error; err != nil {
 		failDB(c, err)
 		return
 	}
 	// Password change revokes every session, including the current one;
 	// the caller must sign in again.
-	if err := d.DB.Model(&domain.Session{}).Where("user_id = ? AND revoked_at IS NULL", user.ID).
+	if err := d.db(c).Model(&domain.Session{}).Where("user_id = ? AND revoked_at IS NULL", user.ID).
 		Update("revoked_at", timeNow()).Error; err != nil {
 		failDB(c, err)
 		return
@@ -455,11 +455,11 @@ func (d Deps) handleChangePassword(c *gin.Context) {
 func (d Deps) handleMe(c *gin.Context) {
 	user := c.MustGet(ctxUser).(*domain.User)
 	memberships := []domain.Membership{}
-	d.DB.Where("user_id = ?", user.ID).Find(&memberships)
+	d.db(c).Where("user_id = ?", user.ID).Find(&memberships)
 	orgs := make([]gin.H, 0, len(memberships))
 	for _, m := range memberships {
 		org := domain.Organization{}
-		if err := d.DB.First(&org, "id = ?", m.OrgID).Error; err == nil {
+		if err := d.db(c).First(&org, "id = ?", m.OrgID).Error; err == nil {
 			orgs = append(orgs, gin.H{"org": org, "role": m.Role})
 		}
 	}

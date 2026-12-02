@@ -7,7 +7,7 @@
 import type { FlotaClient, Release, ReleaseArtifact } from '@flota/sdk';
 import { canPromoteTo, isEnvironment, ENVIRONMENTS } from '@flota/sdk';
 import { createHash } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { toCliError, CliError } from './errors.js';
 import {
@@ -30,15 +30,6 @@ export interface ListOptions extends PrintOptions {
 export function filterByEnv(releases: Release[], env: string | undefined): Release[] {
   if (!env) return releases;
   return releases.filter((r) => r.release_channel === env);
-}
-
-/** Resolve the org slug from the flag or the stored current org. */
-export function requireOrg(config: { currentOrg: string | null }, orgFlag?: string): string {
-  const slug = orgFlag ?? config.currentOrg;
-  if (!slug) {
-    throw new Error("no org selected — pass --org <slug> or run 'flota org switch <slug>'");
-  }
-  return slug;
 }
 
 export async function runReleaseList(
@@ -580,16 +571,6 @@ export async function runChannelRollout(
           ? 'full rollout — every device resolves the target'
           : `partial — in-cohort devices get the target, the rest keep the previous release`;
     sink(`rollout for ${channel} set to ${percent}% — ${state}`);
-  } catch (err) {
-    throw toCliError(err);
-  }
-}
-
-/** Read a file's size without loading it — used by the interactive picker. */
-export async function fileSize(filePath: string): Promise<number> {
-  try {
-    const s = await stat(filePath);
-    return s.size;
   } catch (err) {
     throw toCliError(err);
   }

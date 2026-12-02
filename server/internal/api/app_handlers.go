@@ -48,7 +48,7 @@ func (d Deps) handleCreateApp(c *gin.Context) {
 		OrgID: ctx.Org.ID, Name: req.Name, Slug: slug,
 		Kind: domain.AppKind(req.Kind), BundleID: req.BundleID, MinHostVersion: minHost,
 	}
-	err := d.DB.Transaction(func(tx *gorm.DB) error {
+	err := d.db(c).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&app).Error; err != nil {
 			return err
 		}
@@ -62,7 +62,7 @@ func (d Deps) handleCreateApp(c *gin.Context) {
 		return nil
 	})
 	if err != nil {
-		if err := d.DB.First(&domain.App{}, "org_id = ? AND slug = ?", ctx.Org.ID, slug).Error; err == nil {
+		if err := d.db(c).First(&domain.App{}, "org_id = ? AND slug = ?", ctx.Org.ID, slug).Error; err == nil {
 			fail(c, http.StatusConflict, "app slug already exists in this org")
 			return
 		}
@@ -82,7 +82,7 @@ func (d Deps) handleCreateApp(c *gin.Context) {
 func (d Deps) handleListApps(c *gin.Context) {
 	ctx := orgOf(c)
 	apps := []domain.App{}
-	d.DB.Where("org_id = ?", ctx.Org.ID).Find(&apps)
+	d.db(c).Where("org_id = ?", ctx.Org.ID).Find(&apps)
 	c.JSON(http.StatusOK, apps)
 }
 
@@ -110,6 +110,8 @@ type optionalInt64 struct {
 	Value *int64
 }
 
+// UnmarshalJSON accepts either a JSON number or an explicit null; null sets
+// Value to nil while keeping Set true.
 func (o *optionalInt64) UnmarshalJSON(b []byte) error {
 	o.Set = true
 	if string(b) == "null" {
@@ -172,7 +174,7 @@ func (d Deps) handleUpdateApp(c *gin.Context) {
 		}
 	}
 	if len(updates) > 0 {
-		if err := d.DB.Model(app).Updates(updates).Error; err != nil {
+		if err := d.db(c).Model(app).Updates(updates).Error; err != nil {
 			failDB(c, err)
 			return
 		}
@@ -192,7 +194,7 @@ func (d Deps) handleDeleteApp(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := d.DB.Delete(app).Error; err != nil {
+	if err := d.db(c).Delete(app).Error; err != nil {
 		failDB(c, err)
 		return
 	}
@@ -221,7 +223,7 @@ func (d Deps) handleMintDeviceKey(c *gin.Context) {
 		failDB(c, err)
 		return
 	}
-	if err := d.DB.Model(app).Update("device_key_hash", auth.HashToken(raw)).Error; err != nil {
+	if err := d.db(c).Model(app).Update("device_key_hash", auth.HashToken(raw)).Error; err != nil {
 		failDB(c, err)
 		return
 	}
@@ -257,8 +259,8 @@ func (d Deps) handleCreateChannel(c *gin.Context) {
 		return
 	}
 	ch := domain.Channel{AppID: app.ID, Name: req.Name}
-	if err := d.DB.Create(&ch).Error; err != nil {
-		if d.DB.First(&domain.Channel{}, "app_id = ? AND name = ?", app.ID, req.Name).Error == nil {
+	if err := d.db(c).Create(&ch).Error; err != nil {
+		if d.db(c).First(&domain.Channel{}, "app_id = ? AND name = ?", app.ID, req.Name).Error == nil {
 			fail(c, http.StatusConflict, "channel already exists")
 			return
 		}
@@ -282,7 +284,7 @@ func (d Deps) handleListChannels(c *gin.Context) {
 		return
 	}
 	channels := []domain.Channel{}
-	d.DB.Where("app_id = ?", app.ID).Find(&channels)
+	d.db(c).Where("app_id = ?", app.ID).Find(&channels)
 	c.JSON(http.StatusOK, channels)
 }
 
@@ -310,7 +312,7 @@ func (d Deps) handleUpdateChannel(c *gin.Context) {
 		return
 	}
 	ch := domain.Channel{}
-	if err := d.DB.First(&ch, "app_id = ? AND name = ?", app.ID, c.Param("channel")).Error; err != nil {
+	if err := d.db(c).First(&ch, "app_id = ? AND name = ?", app.ID, c.Param("channel")).Error; err != nil {
 		fail(c, http.StatusNotFound, "channel not found")
 		return
 	}
@@ -345,7 +347,7 @@ func (d Deps) handleUpdateChannel(c *gin.Context) {
 			return
 		}
 		target := domain.Release{}
-		if err := d.DB.First(&target, "id = ? AND app_id = ?", tid, app.ID).Error; err != nil {
+		if err := d.db(c).First(&target, "id = ? AND app_id = ?", tid, app.ID).Error; err != nil {
 			fail(c, http.StatusNotFound, "target release not found")
 			return
 		}
@@ -361,7 +363,7 @@ func (d Deps) handleUpdateChannel(c *gin.Context) {
 		}
 	}
 	if req.RolloutPercentage != nil {
-		if err := d.DB.Model(&ch).Update("rollout_percentage", ch.RolloutPercentage).Error; err != nil {
+		if err := d.db(c).Model(&ch).Update("rollout_percentage", ch.RolloutPercentage).Error; err != nil {
 			failDB(c, err)
 			return
 		}
@@ -373,7 +375,7 @@ func (d Deps) handleUpdateChannel(c *gin.Context) {
 			payload["from_release_id"] = *prevTarget
 		}
 		actor := actorOf(c)
-		err := d.DB.Transaction(func(tx *gorm.DB) error {
+		err := d.db(c).Transaction(func(tx *gorm.DB) error {
 			if err := tx.Model(&domain.Channel{}).Where("id = ?", ch.ID).
 				Update("target_release_id", newTarget).Error; err != nil {
 				return err

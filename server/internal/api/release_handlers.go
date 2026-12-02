@@ -69,7 +69,7 @@ func (d Deps) handleCreateRelease(c *gin.Context) {
 		Status: domain.ReleaseDraft, ReleaseChannel: channel,
 		CreatedBy: &ctx.User.ID,
 	}
-	err := d.DB.Transaction(func(tx *gorm.DB) error {
+	err := d.db(c).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&rel).Error; err != nil {
 			return err
 		}
@@ -93,11 +93,11 @@ func (d Deps) handleCreateRelease(c *gin.Context) {
 		return tx.Model(&rel).Update("mf_manifest_key", manifestKey).Error
 	})
 	if err != nil {
-		if errorsIs(err, errNoManifest) {
+		if errors.Is(err, errNoManifest) {
 			fail(c, http.StatusBadRequest, "artifacts must include exactly one manifest kind")
 			return
 		}
-		if d.DB.First(&domain.Release{}, "app_id = ? AND version = ? AND platform = ? AND runtime = ?",
+		if d.db(c).First(&domain.Release{}, "app_id = ? AND version = ? AND platform = ? AND runtime = ?",
 			app.ID, req.Version, req.Platform, req.Runtime).Error == nil {
 			fail(c, http.StatusConflict, "release version/platform/runtime already exists")
 			return
@@ -108,7 +108,7 @@ func (d Deps) handleCreateRelease(c *gin.Context) {
 
 	uploads := make([]artifactUpload, 0, len(req.Artifacts))
 	arts := []domain.ReleaseArtifact{}
-	d.DB.Where("release_id = ?", rel.ID).Find(&arts)
+	d.db(c).Where("release_id = ?", rel.ID).Find(&arts)
 	for _, art := range arts {
 		url, err := d.Store.PresignPut(c.Request.Context(), art.S3Key, "application/octet-stream")
 		if err != nil {
@@ -122,11 +122,11 @@ func (d Deps) handleCreateRelease(c *gin.Context) {
 
 type apiError string
 
+// Error implements the error interface so apiError sentinels compose with
+// errors.Is.
 func (e apiError) Error() string { return string(e) }
 
 const errNoManifest = apiError("no manifest artifact")
-
-func errorsIs(err, target error) bool { return errors.Is(err, target) }
 
 // handleCompleteUpload godoc
 //
@@ -140,12 +140,12 @@ func (d Deps) handleCompleteUpload(c *gin.Context) {
 	app := deviceApp(c)
 	relID, _ := uuid.Parse(c.Param("id"))
 	rel := domain.Release{}
-	if err := d.DB.First(&rel, "id = ?", relID).Error; err != nil {
+	if err := d.db(c).First(&rel, "id = ?", relID).Error; err != nil {
 		fail(c, http.StatusNotFound, "release not found")
 		return
 	}
 	arts := []domain.ReleaseArtifact{}
-	d.DB.Where("release_id = ?", rel.ID).Find(&arts)
+	d.db(c).Where("release_id = ?", rel.ID).Find(&arts)
 	missing := []string{}
 	for _, a := range arts {
 		_, exists, err := d.Store.Head(c.Request.Context(), a.S3Key)
@@ -185,10 +185,9 @@ func sumArtifactBytes(tx *gorm.DB, releaseID uuid.UUID) (int64, error) {
 //	@Failure	409	{object}	map[string]string
 //	@Router		/api/v1/releases/{id}/publish [post]
 func (d Deps) handlePublish(c *gin.Context) {
-	_ = deviceApp(c)
 	relID, _ := uuid.Parse(c.Param("id"))
 	rel := domain.Release{}
-	if err := d.DB.First(&rel, "id = ?", relID).Error; err != nil {
+	if err := d.db(c).First(&rel, "id = ?", relID).Error; err != nil {
 		fail(c, http.StatusNotFound, "release not found")
 		return
 	}
@@ -197,13 +196,13 @@ func (d Deps) handlePublish(c *gin.Context) {
 		return
 	}
 	app := domain.App{}
-	if err := d.DB.First(&app, "id = ?", rel.AppID).Error; err != nil {
+	if err := d.db(c).First(&app, "id = ?", rel.AppID).Error; err != nil {
 		fail(c, http.StatusNotFound, "release not found")
 		return
 	}
 	now := timeNow()
 	actor := actorOf(c)
-	err := d.DB.Transaction(func(tx *gorm.DB) error {
+	err := d.db(c).Transaction(func(tx *gorm.DB) error {
 		// Warn-only budget guard: the release's total artifact size is
 		// compared against the app's budget; strictly exceeding it marks the
 		// release with a warning but never fails the publish. previous_bytes
@@ -296,7 +295,7 @@ func (d Deps) handlePromote(c *gin.Context) {
 	relID, _ := uuid.Parse(c.Param("id"))
 	rel := domain.Release{}
 	// Scoped to the path's app: a release id from another app is 404.
-	if err := d.DB.First(&rel, "id = ? AND app_id = ?", relID, app.ID).Error; err != nil {
+	if err := d.db(c).First(&rel, "id = ? AND app_id = ?", relID, app.ID).Error; err != nil {
 		fail(c, http.StatusNotFound, "release not found")
 		return
 	}
@@ -306,7 +305,7 @@ func (d Deps) handlePromote(c *gin.Context) {
 		return
 	}
 	target := domain.Channel{}
-	if err := d.DB.First(&target, "app_id = ? AND name = ?", app.ID, req.To).Error; err != nil {
+	if err := d.db(c).First(&target, "app_id = ? AND name = ?", app.ID, req.To).Error; err != nil {
 		fail(c, http.StatusNotFound, "environment channel "+req.To+" does not exist")
 		return
 	}
@@ -327,7 +326,7 @@ func (d Deps) handlePromote(c *gin.Context) {
 	promoted.RolledBackAt = nil
 	promoted.PromotedFromReleaseID = &rel.ID
 
-	err := d.DB.Transaction(func(tx *gorm.DB) error {
+	err := d.db(c).Transaction(func(tx *gorm.DB) error {
 		// Backstop for a re-promote of the same version into the same
 		// environment: the widened unique constraint would reject it; make
 		// the conflict explicit instead.
@@ -373,7 +372,7 @@ func (d Deps) handlePromote(c *gin.Context) {
 			})
 	})
 	if err != nil {
-		if errorsIs(err, errAlreadyInTarget) {
+		if errors.Is(err, errAlreadyInTarget) {
 			fail(c, http.StatusConflict, err.Error())
 			return
 		}
@@ -395,25 +394,25 @@ func (d Deps) handlePromote(c *gin.Context) {
 func (d Deps) handleRollback(c *gin.Context) {
 	relID, _ := uuid.Parse(c.Param("id"))
 	rel := domain.Release{}
-	if err := d.DB.First(&rel, "id = ?", relID).Error; err != nil {
+	if err := d.db(c).First(&rel, "id = ?", relID).Error; err != nil {
 		fail(c, http.StatusNotFound, "release not found")
 		return
 	}
 	app := domain.App{}
-	if err := d.DB.First(&app, "id = ?", rel.AppID).Error; err != nil {
+	if err := d.db(c).First(&app, "id = ?", rel.AppID).Error; err != nil {
 		fail(c, http.StatusNotFound, "release not found")
 		return
 	}
 	// Channels currently pointing at this release.
 	channels := []domain.Channel{}
-	d.DB.Where("target_release_id = ?", rel.ID).Find(&channels)
+	d.db(c).Where("target_release_id = ?", rel.ID).Find(&channels)
 	if len(channels) == 0 {
 		fail(c, http.StatusConflict, "no channel currently targets this release")
 		return
 	}
 	now := timeNow()
 	actor := actorOf(c)
-	err := d.DB.Transaction(func(tx *gorm.DB) error {
+	err := d.db(c).Transaction(func(tx *gorm.DB) error {
 		candidates := []domain.Release{}
 		// Superseded releases were published before this one and stay valid
 		// rollback targets; objects are never deleted.
@@ -446,7 +445,7 @@ func (d Deps) handleRollback(c *gin.Context) {
 		return tx.Model(&rel).Updates(map[string]any{"status": rel.Status, "rolled_back_at": now}).Error
 	})
 	if err != nil {
-		if errorsIs(err, errNoPrior) {
+		if errors.Is(err, errNoPrior) {
 			fail(c, http.StatusConflict, "no earlier published release to roll back to")
 			return
 		}
@@ -468,7 +467,7 @@ var errNoPrior = apiError("no prior release")
 func (d Deps) handleDeleteRelease(c *gin.Context) {
 	relID, _ := uuid.Parse(c.Param("id"))
 	rel := domain.Release{}
-	if err := d.DB.First(&rel, "id = ?", relID).Error; err != nil {
+	if err := d.db(c).First(&rel, "id = ?", relID).Error; err != nil {
 		fail(c, http.StatusNotFound, "release not found")
 		return
 	}
@@ -477,14 +476,14 @@ func (d Deps) handleDeleteRelease(c *gin.Context) {
 		return
 	}
 	arts := []domain.ReleaseArtifact{}
-	d.DB.Where("release_id = ?", rel.ID).Find(&arts)
+	d.db(c).Where("release_id = ?", rel.ID).Find(&arts)
 	for _, a := range arts {
 		if err := d.Store.Delete(c.Request.Context(), a.S3Key); err != nil {
 			fail(c, http.StatusBadGateway, "could not delete object: "+err.Error())
 			return
 		}
 	}
-	if err := d.DB.Delete(&rel).Error; err != nil {
+	if err := d.db(c).Delete(&rel).Error; err != nil {
 		failDB(c, err)
 		return
 	}
@@ -501,12 +500,12 @@ func (d Deps) handleDeleteRelease(c *gin.Context) {
 func (d Deps) handleGetRelease(c *gin.Context) {
 	relID, _ := uuid.Parse(c.Param("id"))
 	rel := domain.Release{}
-	if err := d.DB.First(&rel, "id = ?", relID).Error; err != nil {
+	if err := d.db(c).First(&rel, "id = ?", relID).Error; err != nil {
 		fail(c, http.StatusNotFound, "release not found")
 		return
 	}
 	arts := []domain.ReleaseArtifact{}
-	d.DB.Where("release_id = ?", rel.ID).Find(&arts)
+	d.db(c).Where("release_id = ?", rel.ID).Find(&arts)
 	c.JSON(http.StatusOK, gin.H{"release": rel, "artifacts": arts})
 }
 
@@ -524,6 +523,6 @@ func (d Deps) handleListReleases(c *gin.Context) {
 		return
 	}
 	releases := []domain.Release{}
-	d.DB.Where("app_id = ?", app.ID).Order("created_at DESC").Find(&releases)
+	d.db(c).Where("app_id = ?", app.ID).Order("created_at DESC").Find(&releases)
 	c.JSON(http.StatusOK, releases)
 }

@@ -15,12 +15,6 @@ import type {
   ReleaseArtifact,
 } from '@flota/sdk';
 
-export type Output = {
-  line(text?: string): void;
-  /** Render an array of rows as an aligned, paged table. */
-  table(headers: string[], rows: string[][], page: number): void;
-};
-
 const PAGE_SIZE = 20;
 
 export function nextPage(items: string[][], page: number): { slice: string[][]; total: number } {

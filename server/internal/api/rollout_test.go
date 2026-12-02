@@ -33,8 +33,8 @@ func channelRollout(t *testing.T, e *testEnv, appSlug, channel string) int {
 	return pct
 }
 
-// TestChannelRolloutPatch pins the route: manage permission, clamping
-// guard, and persistence.
+// TestChannelRolloutPatch pins the route: open permissions (OD-2), the
+// clamping guard, and persistence.
 func TestChannelRolloutPatch(t *testing.T) {
 	e := testEnvFor(t)
 	orgSlug, appSlug, _ := setupReleaseApp(t, e, "rollout")
@@ -70,7 +70,7 @@ func TestChannelRolloutPatch(t *testing.T) {
 		t.Fatalf("unknown channel: want 404, got %d", code)
 	}
 
-	// Member role lacks apps.manage → 403 inside their own org.
+	// Member role patches fine — open permissions, 200 inside their own org.
 	code, body := e.doJSON(t, "POST", "/api/v1/orgs/"+orgSlug+"/invitations",
 		`{"email":"`+uniqEmail("member")+`","role":"member"}`)
 	if code != http.StatusCreated {
@@ -84,8 +84,11 @@ func TestChannelRolloutPatch(t *testing.T) {
 	}
 	code, body = member.doJSON(t, "PATCH", "/api/v1/orgs/"+orgSlug+"/apps/"+appSlug+"/channels/production",
 		`{"rollout_percentage":50}`)
-	if code != http.StatusForbidden {
-		t.Fatalf("member rollout patch: want 403, got %d %s", code, body)
+	if code != http.StatusOK {
+		t.Fatalf("member rollout patch: want 200, got %d %s", code, body)
+	}
+	if got := channelRollout(t, e, appSlug, "production"); got != 50 {
+		t.Fatalf("member patch not persisted: want 50, got %d", got)
 	}
 }
 

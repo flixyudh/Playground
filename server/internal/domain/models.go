@@ -17,6 +17,7 @@ type Base struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// User is an authenticated account, identified by a unique email.
 type User struct {
 	Base
 	Email           string     `gorm:"uniqueIndex;size:320" json:"email"`
@@ -25,12 +26,15 @@ type User struct {
 	EmailVerifiedAt *time.Time `json:"email_verified_at"`
 }
 
+// Organization is a tenant: apps, memberships, and API tokens all scope to it.
 type Organization struct {
 	Base
 	Name string `json:"name"`
 	Slug string `gorm:"uniqueIndex;size:63" json:"slug"`
 }
 
+// Role is a display-only membership label (owner/admin/member). Org membership
+// is the access boundary; every role may perform every action (spec OD-2).
 type Role string
 
 const (
@@ -39,6 +43,7 @@ const (
 	RoleMember Role = "member"
 )
 
+// Membership links a user to an organization with a display-only Role.
 type Membership struct {
 	Base
 	OrgID  uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_membership" json:"org_id"`
@@ -46,6 +51,7 @@ type Membership struct {
 	Role   Role      `json:"role"`
 }
 
+// Invitation is a single-use, token-hashed offer to join an org with a role.
 type Invitation struct {
 	Base
 	OrgID      uuid.UUID  `gorm:"type:uuid" json:"org_id"`
@@ -57,6 +63,7 @@ type Invitation struct {
 	AcceptedAt *time.Time `json:"accepted_at"`
 }
 
+// EmailVerification is a single-use token proving ownership of an email.
 type EmailVerification struct {
 	Base
 	UserID     uuid.UUID  `gorm:"type:uuid" json:"user_id"`
@@ -65,6 +72,7 @@ type EmailVerification struct {
 	VerifiedAt *time.Time `json:"verified_at"`
 }
 
+// PasswordReset is a single-use, expiring token for password resets.
 type PasswordReset struct {
 	Base
 	UserID    uuid.UUID  `gorm:"type:uuid" json:"user_id"`
@@ -73,6 +81,7 @@ type PasswordReset struct {
 	UsedAt    *time.Time `json:"used_at"`
 }
 
+// Session is a refresh-token session backing the cookie auth flow.
 type Session struct {
 	Base
 	UserID           uuid.UUID  `gorm:"type:uuid" json:"user_id"`
@@ -83,6 +92,7 @@ type Session struct {
 	RevokedAt        *time.Time `json:"revoked_at"`
 }
 
+// APIToken is an org-scoped Bearer token for automation callers.
 type APIToken struct {
 	Base
 	UserID     uuid.UUID      `gorm:"type:uuid" json:"user_id"`
@@ -95,6 +105,7 @@ type APIToken struct {
 	RevokedAt  *time.Time     `json:"revoked_at"`
 }
 
+// AppKind discriminates host applications from mini apps.
 type AppKind string
 
 const (
@@ -102,6 +113,7 @@ const (
 	AppKindMini AppKind = "mini"
 )
 
+// App is a registered application (host or mini) inside an org.
 type App struct {
 	Base
 	OrgID uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_app_org_slug" json:"org_id"`
@@ -117,6 +129,7 @@ type App struct {
 	DeviceKeyHash   string `json:"-"`
 }
 
+// ReleaseStatus is the release lifecycle state (see lifecycle.go).
 type ReleaseStatus string
 
 const (
@@ -127,6 +140,7 @@ const (
 	ReleaseDeleted    ReleaseStatus = "deleted"
 )
 
+// Platform is the device OS a release targets.
 type Platform string
 
 const (
@@ -134,6 +148,7 @@ const (
 	PlatformAndroid Platform = "android"
 )
 
+// Runtime is the JS engine a release was built for.
 type Runtime string
 
 const (
@@ -141,6 +156,7 @@ const (
 	RuntimeHermes Runtime = "hermes"
 )
 
+// Release is one versioned bundle build of an app on a platform/runtime.
 type Release struct {
 	Base
 	AppID                 uuid.UUID     `gorm:"type:uuid" json:"app_id"`
@@ -159,6 +175,7 @@ type Release struct {
 	CreatedBy     *uuid.UUID     `gorm:"type:uuid" json:"created_by"`
 }
 
+// ArtifactKind classifies a release's stored artifacts.
 type ArtifactKind string
 
 const (
@@ -168,6 +185,8 @@ const (
 	ArtifactAsset     ArtifactKind = "asset"
 )
 
+// ReleaseArtifact is one stored blob (manifest, container, chunk, asset)
+// belonging to a release, keyed by (release, s3_key).
 type ReleaseArtifact struct {
 	Base
 	ReleaseID uuid.UUID    `gorm:"type:uuid;uniqueIndex:idx_release_key" json:"release_id"`
@@ -177,6 +196,8 @@ type ReleaseArtifact struct {
 	Kind      ArtifactKind `json:"kind"`
 }
 
+// Channel is a named pointer on an app to the release devices resolve;
+// a rollout percentage stages it device-stably.
 type Channel struct {
 	Base
 	AppID             uuid.UUID  `gorm:"type:uuid;uniqueIndex:idx_channel_app_name" json:"app_id"`
@@ -257,6 +278,7 @@ const (
 	EventResolveMiss = "resolve_miss"
 )
 
+// AnalyticsEvent is one entry in the append-only analytics stream.
 type AnalyticsEvent struct {
 	ID            int64          `gorm:"primaryKey" json:"id"`
 	OrgID         uuid.UUID      `gorm:"type:uuid" json:"org_id"`
@@ -271,6 +293,10 @@ type AnalyticsEvent struct {
 	Payload       datatypes.JSON `gorm:"type:jsonb" json:"payload"`
 }
 
+// BeforeCreate mints the event's UUIDv7 primary key when unset; the struct
+// does not embed Base, so it carries its own hook.
+func (e *ChannelTargetEvent) BeforeCreate(tx *gorm.DB) error { return ensureID(&e.ID) }
+
 // Device is an anonymous install identity minted by the SDK; the SDK's UUID
 // is the primary key so re-reporting upserts in place.
 type Device struct {
@@ -284,20 +310,9 @@ type Device struct {
 	LastSeenAt  time.Time `json:"last_seen_at"`
 }
 
-func (u *User) BeforeCreate(tx *gorm.DB) error               { return ensureID(&u.ID) }
-func (o *Organization) BeforeCreate(tx *gorm.DB) error       { return ensureID(&o.ID) }
-func (m *Membership) BeforeCreate(tx *gorm.DB) error         { return ensureID(&m.ID) }
-func (i *Invitation) BeforeCreate(tx *gorm.DB) error         { return ensureID(&i.ID) }
-func (v *EmailVerification) BeforeCreate(tx *gorm.DB) error  { return ensureID(&v.ID) }
-func (p *PasswordReset) BeforeCreate(tx *gorm.DB) error      { return ensureID(&p.ID) }
-func (s *Session) BeforeCreate(tx *gorm.DB) error            { return ensureID(&s.ID) }
-func (t *APIToken) BeforeCreate(tx *gorm.DB) error           { return ensureID(&t.ID) }
-func (a *App) BeforeCreate(tx *gorm.DB) error                { return ensureID(&a.ID) }
-func (r *Release) BeforeCreate(tx *gorm.DB) error            { return ensureID(&r.ID) }
-func (ra *ReleaseArtifact) BeforeCreate(tx *gorm.DB) error   { return ensureID(&ra.ID) }
-func (c *Channel) BeforeCreate(tx *gorm.DB) error            { return ensureID(&c.ID) }
-func (e *ChannelTargetEvent) BeforeCreate(tx *gorm.DB) error { return ensureID(&e.ID) }
-func (d *Device) BeforeCreate(tx *gorm.DB) error             { return ensureID(&d.ID) }
+// BeforeCreate mints a UUIDv7 primary key when the application has not set
+// one; defined once here and promoted to every model that embeds Base.
+func (b *Base) BeforeCreate(tx *gorm.DB) error { return ensureID(&b.ID) }
 
 // ensureID mints a UUIDv7 primary key when the application has not set one.
 func ensureID(id *uuid.UUID) error {

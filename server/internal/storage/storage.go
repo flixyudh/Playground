@@ -53,6 +53,7 @@ func New(cfg Config) *Client {
 	return &Client{api: api, presign: presign, cfg: cfg, http: &http.Client{Timeout: 60 * time.Second}}
 }
 
+// Bucket returns the configured S3 bucket name.
 func (c *Client) Bucket() string { return c.cfg.Bucket }
 
 // EnsureBucket is the boot-time readiness probe: it verifies the S3 endpoint
