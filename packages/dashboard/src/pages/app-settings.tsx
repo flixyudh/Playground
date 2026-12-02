@@ -1,12 +1,152 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { appService } from '../api/services/apps';
+import { releaseService } from '../api/services/releases';
 import { useAuthStore } from '../stores/auth';
 import { canPerform } from '../lib/roles';
-import { groupChannelsByEnvironment } from '../lib/environments';
+import { isEnvironment, ENVIRONMENTS } from '../lib/environments';
+import { formatDateTime } from '../lib/format';
 import { RolloutControl } from '../components/RolloutControl';
-import { Alert, Button, Card, EmptyState, Field, Input, Spinner } from '../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, Field, Input, Select, Spinner } from '../components/ui';
 import { toApiError } from '../api/client';
+import type { Channel, Release } from '../api/types';
+import type { Environment } from '../lib/environments';
+
+type SortColumn = 'name' | 'environment' | 'target' | 'rollout';
+type SortDirection = 'asc' | 'desc';
+
+// A channel row joined with its resolved target release, if any.
+interface ChannelRow {
+  channel: Channel;
+  // Environment namespace for reserved channels, null for custom ones.
+  environment: string | null;
+  target: Release | null;
+}
+
+// Pure: joins channels with their target releases and derives each row's
+// environment label. Exported for tests.
+export function buildChannelRows(channels: Channel[], releases: Release[]): ChannelRow[] {
+  const byId = new Map(releases.map((r) => [r.id, r]));
+  return channels.map((channel) => ({
+    channel,
+    environment: isEnvironment(channel.name) ? channel.name : null,
+    target: channel.target_release_id ? (byId.get(channel.target_release_id) ?? null) : null,
+  }));
+}
+
+// Pure: orders rows by the active sort column. Environment sorts in promote
+// order (staging, beta, production, then custom); ties and missing values
+// (e.g. a channel with no target yet) fall back to channel name for stable
+// output. Exported for tests.
+export function sortChannelRows(rows: ChannelRow[], column: SortColumn, direction: SortDirection): ChannelRow[] {
+  const values: Record<SortColumn, (row: ChannelRow) => string | number | null> = {
+    name: (row) => row.channel.name,
+    environment: (row) => environmentRank(row.environment),
+    target: (row) => row.target?.version ?? null,
+    rollout: (row) => row.channel.rollout_percentage,
+  };
+  const pick = values[column];
+  // Direction folds into the comparator so nulls ("no target yet") stay last
+  // in both directions; ties fall back to channel name for stable output.
+  const cmp = (a: ChannelRow, b: ChannelRow): number => {
+    const va = pick(a);
+    const vb = pick(b);
+    if (va == null && vb == null) return a.channel.name.localeCompare(b.channel.name);
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    if (va === vb) return a.channel.name.localeCompare(b.channel.name);
+    const order = va < vb ? -1 : 1;
+    return direction === 'asc' ? order : -order;
+  };
+  return [...rows].sort(cmp);
+}
+
+// Pure: environment filter over joined rows. Selecting one reserved namespace
+// keeps just that environment's channels; custom channels surface under 'all'
+// only, mirroring how the app-detail switcher treats 'all'. Exported for tests.
+export function filterChannelRows(rows: ChannelRow[], filter: Environment | 'all'): ChannelRow[] {
+  if (filter === 'all') return rows;
+  return rows.filter((r) => r.environment === filter);
+}
+
+// Pure: promote order for the reserved environments, custom channels last —
+// the same order groupChannelsByEnvironment uses for grouping.
+function environmentRank(environment: string | null): number {
+  if (environment == null) return ENVIRONMENTS.length;
+  return ENVIRONMENTS.indexOf(environment as (typeof ENVIRONMENTS)[number]);
+}
+
+const SORT_LABELS: Record<SortColumn, string> = {
+  name: 'Channel',
+  environment: 'Environment',
+  target: 'Target release',
+  rollout: 'Rollout',
+};
+
+// Sortable header: the active column shows a direction indicator.
+function SortHeader({ column, sort, onSort }: { column: SortColumn; sort: { column: SortColumn; direction: SortDirection }; onSort: (column: SortColumn) => void }) {
+  const active = sort.column === column;
+  return (
+    <th className="px-4 py-2" aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
+      <button type="button" onClick={() => onSort(column)} className={`inline-flex items-center gap-1 ${active ? 'text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}>
+        {SORT_LABELS[column]}
+        <span aria-hidden="true">{active ? (sort.direction === 'asc' ? '▲' : '▼') : '↕'}</span>
+      </button>
+    </th>
+  );
+}
+
+function ChannelTable({ org, appSlug, channels, releases, envFilter }: { org: string; appSlug: string; channels: Channel[]; releases: Release[]; envFilter: Environment | 'all' }) {
+  const [sort, setSort] = useState<{ column: SortColumn; direction: SortDirection }>({ column: 'environment', direction: 'asc' });
+
+  const onSort = (column: SortColumn) => {
+    setSort((prev) => (prev.column === column ? { column, direction: prev.direction === 'asc' ? 'desc' : 'asc' } : { column, direction: 'asc' }));
+  };
+
+  const rows = useMemo(() => {
+    const joined = buildChannelRows(channels, releases);
+    return sortChannelRows(filterChannelRows(joined, envFilter), sort.column, sort.direction);
+  }, [channels, releases, envFilter, sort.column, sort.direction]);
+
+  return (
+    <div className="overflow-x-auto rounded-lg border border-slate-200">
+      <table className="w-full text-sm" data-testid="channels-table">
+        <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+          <tr>
+            <SortHeader column="name" sort={sort} onSort={onSort} />
+            <SortHeader column="environment" sort={sort} onSort={onSort} />
+            <SortHeader column="target" sort={sort} onSort={onSort} />
+            <SortHeader column="rollout" sort={sort} onSort={onSort} />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ channel, environment, target }) => (
+            <tr key={channel.id} data-testid="channel-row" className="border-t border-slate-100 align-top">
+              <td className="px-4 py-2 font-medium">{channel.name}</td>
+              <td className="px-4 py-2">
+                <Badge value={environment ?? 'custom channel'} className={environment ? '' : '!bg-slate-50 !text-slate-400'} />
+              </td>
+              <td className="px-4 py-2">
+                {target ? (
+                  <span data-testid={`channel-target-${channel.name}`}>
+                    <span className="font-mono text-xs">{target.version}</span>
+                    <span className="block text-xs text-slate-500">created {formatDateTime(target.created_at)}</span>
+                  </span>
+                ) : (
+                  <span className="text-xs text-slate-500">no target yet</span>
+                )}
+              </td>
+              <td className="px-4 py-2">
+                <RolloutControl org={org} appSlug={appSlug} channel={channel} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 // App settings: device key mint/rotate (shown once), channels, danger zone.
 export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: string }) {
@@ -17,8 +157,14 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
   const [channelName, setChannelName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Same ?env= URL-state convention as the app-detail env switcher: an
+  // invalid or absent param means the unfiltered view.
+  const envParam = searchParams.get('env');
+  const envFilter: Environment | 'all' = envParam != null && isEnvironment(envParam) ? envParam : 'all';
 
   const channels = useQuery({ queryKey: ['channels', org, appSlug], queryFn: () => appService.listChannels(org, appSlug), enabled: canManage });
+  const releases = useQuery({ queryKey: ['releases', org, appSlug], queryFn: () => releaseService.list(org, appSlug), enabled: canManage });
 
   const mintKey = useMutation({
     mutationFn: () => appService.mintDeviceKey(org, appSlug),
@@ -58,30 +204,37 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
 
       <Card>
         <h3 className="font-medium text-slate-900">Channels</h3>
-        {channels.isPending ? (
+        {channels.isPending || releases.isPending ? (
           <Spinner />
         ) : (channels.data ?? []).length === 0 ? (
           <p className="text-sm text-slate-500">No channels — publishing creates the release's channel automatically.</p>
         ) : (
           <div className="mt-2 space-y-3 text-sm">
-            {groupChannelsByEnvironment(channels.data ?? []).map((group) => (
-              <div key={group.environment ?? 'custom'} data-testid="channel-group">
-                <p className="text-xs font-medium uppercase text-slate-500">
-                  {group.environment ?? 'Custom channels'}
-                </p>
-                <ul className="divide-y">
-                  {group.channels.map((c) => (
-                    <li key={c.id} className="py-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="font-medium">{c.name}</span>
-                        <span className="text-xs text-slate-500">{c.target_release_id ? 'targeting a release' : 'no target yet'}</span>
-                      </div>
-                      <RolloutControl org={org} appSlug={appSlug} channel={c} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+            <Field label="Environment">
+              <Select
+                aria-label="Filter channels by environment"
+                className="w-auto"
+                value={envFilter}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setSearchParams(next === 'all' ? {} : { env: next });
+                }}
+              >
+                <option value="all">All environments</option>
+                {ENVIRONMENTS.map((env) => (
+                  <option key={env} value={env}>
+                    {env}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <ChannelTable
+              org={org}
+              appSlug={appSlug}
+              channels={channels.data ?? []}
+              releases={releases.data ?? []}
+              envFilter={envFilter}
+            />
           </div>
         )}
         <form className="mt-3 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (channelName.trim()) addChannel.mutate(); }}>
