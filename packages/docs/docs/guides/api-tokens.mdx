@@ -45,14 +45,6 @@ const client = new FlotaClient({
 const apps = await client.listApps('demo-org');
 ```
 
-```go
-// Go SDK — server-side (Bearer), not device auth
-client, _ := sdk.NewClient(sdk.ClientOptions{
-    BaseURL:  "http://localhost:8080",
-    APIToken: os.Getenv("FLOTA_TOKEN"),
-})
-```
-
 The CLI's precedence, per invocation: `FLOTA_TOKEN` env → stored API token →
 stored session token (see `packages/cli/src/context.ts`).
 

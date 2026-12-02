@@ -76,7 +76,7 @@ history (see [Channels and environments](/docs/guides/channels-and-environments#
 ## Analytics during a rollout
 
 Devices report `open`, `download`, and `install` events per release (the TS
-and Go SDKs automate this). During a rollout, aggregate by release to compare
+SDK automates this). During a rollout, aggregate by release to compare
 the target release against the fallback: resolve, download, and install counts
 per release, per platform, per version — via `GET /orgs/:slug/apps/:app/analytics`
 or the dashboard's analytics panel.

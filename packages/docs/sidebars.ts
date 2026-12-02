@@ -21,7 +21,6 @@ const sidebars: SidebarsConfig = {
         'tutorial/publish-via-cli',
         'tutorial/publish-via-dashboard',
         'tutorial/ts-sdk-host',
-        'tutorial/go-sdk-resolve',
         'tutorial/staged-rollout-and-promote',
       ],
     },
@@ -46,7 +45,6 @@ const sidebars: SidebarsConfig = {
       items: [
         'reference/rest-api',
         'reference/ts-sdk',
-        'reference/go-sdk',
         'reference/cli',
         'reference/resolve-contract',
         'reference/configuration',

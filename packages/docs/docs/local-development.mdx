@@ -61,7 +61,6 @@ FLOTA_DASHBOARD_DIR=packages/dashboard/dist pnpm go:run
 │   └── migrations/       versioned SQL migrations
 ├── packages/
 │   ├── ts-sdk/           @flota/sdk — TypeScript SDK (workspace package)
-│   ├── go-sdk/           flota-sdk  — Go SDK (separate Go 1.23 module)
 │   ├── dashboard/        React dashboard (Rsbuild, strict TS)
 │   └── cli/              interactive CLI (commander + prompts)
 ├── scripts/seed.mjs      demo-data seeder (idempotent)
@@ -98,16 +97,6 @@ server/docs` stays clean. Committing stale docs fails review.
 output. On a truly fresh clone run `pnpm --filter @flota/sdk build` once first
 (fresh clones have no `dist/` yet).
 :::
-
-## Go SDK
-
-`packages/go-sdk` is a **separate Go module** (`flota-sdk`, Go 1.23) — the
-root module's `go build ./...` does not cross into it, and `pnpm -r` does not
-see it (no `package.json`). Build and test it directly:
-
-```sh
-cd packages/go-sdk && go build ./... && go test ./...
-```
 
 ## Running the CLI
 
