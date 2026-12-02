@@ -113,6 +113,28 @@ definitions:
       updated_at:
         type: string
     type: object
+  flota_server_internal_domain.ChannelTargetEventType:
+    enum:
+    - targeted
+    - promoted
+    - published
+    - rolled_back
+    type: string
+    x-enum-comments:
+      ChannelEventPromoted: handlePromote moved the pointer
+      ChannelEventPublished: handlePublish moved the pointer
+      ChannelEventRolledBack: handleRollback moved the pointer
+      ChannelEventTargeted: manual retarget (PATCH channel)
+    x-enum-descriptions:
+    - manual retarget (PATCH channel)
+    - handlePromote moved the pointer
+    - handlePublish moved the pointer
+    - handleRollback moved the pointer
+    x-enum-varnames:
+    - ChannelEventTargeted
+    - ChannelEventPromoted
+    - ChannelEventPublished
+    - ChannelEventRolledBack
   flota_server_internal_domain.Invitation:
     properties:
       accepted_at:
@@ -331,6 +353,29 @@ definitions:
     required:
     - current_password
     - new_password
+    type: object
+  server_internal_api.channelEventView:
+    properties:
+      actor_email:
+        type: string
+      actor_id:
+        type: string
+      actor_name:
+        type: string
+      created_at:
+        type: string
+      event_type:
+        $ref: '#/definitions/flota_server_internal_domain.ChannelTargetEventType'
+      id:
+        type: string
+      payload:
+        items:
+          type: integer
+        type: array
+      release_id:
+        type: string
+      release_version:
+        type: string
     type: object
   server_internal_api.createAppReq:
     properties:
@@ -595,8 +640,8 @@ definitions:
     properties:
       rollout_percentage:
         type: integer
-    required:
-    - rollout_percentage
+      target_release_id:
+        type: string
     type: object
   server_internal_api.userResp:
     properties:
@@ -1128,12 +1173,14 @@ paths:
     patch:
       consumes:
       - application/json
-      description: Sets the share of devices that resolve the channel target (0-100).
-        Below 100, out-of-cohort devices fall back to the channel's previous servable
-        release instead of erroring. Raising the percentage only adds devices; v1
-        has no force flags or auto-halt.
+      description: Sets the share of devices that resolve the channel target (0-100)
+        and/or re-points the channel's target release. Either or both fields may be
+        sent. Below 100, out-of-cohort devices fall back to the channel's previous
+        servable release instead of erroring. Raising the percentage only adds devices;
+        v1 has no force flags or auto-halt. Every pointer move is recorded in the
+        channel's history.
       parameters:
-      - description: Rollout percentage
+      - description: Rollout percentage and/or target release id
         in: body
         name: body
         required: true
@@ -1152,7 +1199,37 @@ paths:
             additionalProperties:
               type: string
             type: object
-      summary: Update a channel's staged-rollout percentage
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update a channel's rollout percentage or move its target
+      tags:
+      - channels
+  /api/v1/orgs/{slug}/apps/{app}/channels/{channel}/history:
+    get:
+      description: Every recorded pointer event for the channel (targeted, promoted,
+        published, rolled_back), newest first, with the served release version and
+        actor identity joined in. Channels that predate recording return an empty
+        list, not an error.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/server_internal_api.channelEventView'
+            type: array
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get a channel's target history
       tags:
       - channels
   /api/v1/orgs/{slug}/apps/{app}/device-key:

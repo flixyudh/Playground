@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"flota/server/internal/auth"
@@ -249,19 +250,21 @@ func (d Deps) handleListChannels(c *gin.Context) {
 }
 
 type updateChannelReq struct {
-	RolloutPercentage *int `json:"rollout_percentage" binding:"required"`
+	RolloutPercentage *int    `json:"rollout_percentage"`
+	TargetReleaseID   *string `json:"target_release_id"`
 }
 
 // handleUpdateChannel godoc
 //
-//	@Summary		Update a channel's staged-rollout percentage
-//	@Description	Sets the share of devices that resolve the channel target (0-100). Below 100, out-of-cohort devices fall back to the channel's previous servable release instead of erroring. Raising the percentage only adds devices; v1 has no force flags or auto-halt.
+//	@Summary		Update a channel's rollout percentage or move its target
+//	@Description	Sets the share of devices that resolve the channel target (0-100) and/or re-points the channel's target release. Either or both fields may be sent. Below 100, out-of-cohort devices fall back to the channel's previous servable release instead of erroring. Raising the percentage only adds devices; v1 has no force flags or auto-halt. Every pointer move is recorded in the channel's history.
 //	@Tags			channels
 //	@Accept			json
 //	@Produce		json
-//	@Param			body	body		updateChannelReq	true	"Rollout percentage"
+//	@Param			body	body		updateChannelReq	true	"Rollout percentage and/or target release id"
 //	@Success		200		{object}	domain.Channel
 //	@Failure		400		{object}	map[string]string
+//	@Failure		404		{object}	map[string]string
 //	@Router			/api/v1/orgs/{slug}/apps/{app}/channels/{channel} [patch]
 func (d Deps) handleUpdateChannel(c *gin.Context) {
 	ctx := orgOf(c)
@@ -279,15 +282,72 @@ func (d Deps) handleUpdateChannel(c *gin.Context) {
 		fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	pct, err := domain.ClampRolloutPercentage(*req.RolloutPercentage)
-	if err != nil {
-		fail(c, http.StatusBadRequest, err.Error())
+	if req.RolloutPercentage == nil && req.TargetReleaseID == nil {
+		fail(c, http.StatusBadRequest, "nothing to update: send rollout_percentage and/or target_release_id")
 		return
 	}
-	ch.RolloutPercentage = pct
-	if err := d.DB.Model(&ch).Update("rollout_percentage", pct).Error; err != nil {
-		failDB(c, err)
-		return
+	if req.RolloutPercentage != nil {
+		pct, err := domain.ClampRolloutPercentage(*req.RolloutPercentage)
+		if err != nil {
+			fail(c, http.StatusBadRequest, err.Error())
+			return
+		}
+		ch.RolloutPercentage = pct
+	}
+
+	// Retarget: validate the release before anything is written. Only
+	// servable statuses (published, superseded) may hold a pointer — the
+	// same set resolve serves from.
+	retargeted := false
+	targetVersion := ""
+	var prevTarget *uuid.UUID
+	if req.TargetReleaseID != nil {
+		tid, err := uuid.Parse(*req.TargetReleaseID)
+		if err != nil {
+			fail(c, http.StatusBadRequest, "invalid target_release_id")
+			return
+		}
+		target := domain.Release{}
+		if err := d.DB.First(&target, "id = ? AND app_id = ?", tid, app.ID).Error; err != nil {
+			fail(c, http.StatusNotFound, "target release not found")
+			return
+		}
+		if target.Status != domain.ReleasePublished && target.Status != domain.ReleaseSuperseded {
+			fail(c, http.StatusConflict, "channel target must be a published or superseded release")
+			return
+		}
+		targetVersion = target.Version
+		retargeted = ch.TargetReleaseID == nil || *ch.TargetReleaseID != tid
+		if retargeted {
+			prevTarget = ch.TargetReleaseID
+			ch.TargetReleaseID = &tid
+		}
+	}
+	if req.RolloutPercentage != nil {
+		if err := d.DB.Model(&ch).Update("rollout_percentage", ch.RolloutPercentage).Error; err != nil {
+			failDB(c, err)
+			return
+		}
+	}
+	if retargeted {
+		newTarget := *ch.TargetReleaseID
+		payload := map[string]any{"to_release_id": newTarget, "to_version": targetVersion}
+		if prevTarget != nil {
+			payload["from_release_id"] = *prevTarget
+		}
+		actor := actorOf(c)
+		err := d.DB.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Model(&domain.Channel{}).Where("id = ?", ch.ID).
+				Update("target_release_id", newTarget).Error; err != nil {
+				return err
+			}
+			return recordChannelTargetEvent(tx, app.ID, ch.ID, newTarget,
+				domain.ChannelEventTargeted, actor, payload)
+		})
+		if err != nil {
+			failDB(c, err)
+			return
+		}
 	}
 	c.JSON(http.StatusOK, ch)
 }
