@@ -46,12 +46,11 @@ const features = [
     href: '/docs/guides/staged-rollouts',
   },
   {
-    title: 'TypeScript + Go SDKs',
+    title: 'TypeScript SDK',
     body: (
       <>
-        The TS SDK wires resolve straight into Re.Pack&apos;s ScriptManager;
-        the Go SDK gives server-side and device-side Go programs the same
-        surface.
+        The TS SDK wires resolve straight into Re.Pack&apos;s ScriptManager,
+        with bundle integrity verification and lifecycle analytics.
       </>
     ),
     href: '/docs/tutorial/ts-sdk-host',

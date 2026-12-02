@@ -9,7 +9,6 @@ Surfaces:
 | **Go API** (`server/`) | Gin HTTP API — `/api/v1` (dashboard + CLI), `/device/v1` (devices), `/swagger`, `/healthz` |
 | **Dashboard** (`packages/dashboard`) | React + Rsbuild admin UI, served same-origin by the API in production |
 | **TypeScript SDK** (`packages/ts-sdk`) | `@flota/sdk` — resolve + bundle fetch + analytics for React Native hosts |
-| **Go SDK** (`packages/go-sdk`) | `flota-sdk` — the same client surface for Go-based hosts |
 | **CLI** (`packages/cli`) | Interactive `flota` command — orgs, apps, releases, channels, tokens |
 | **Docs** (`packages/docs`) | Docusaurus documentation site — getting started, tutorial, guides, full reference (`pnpm --filter docs build`) |
 
@@ -21,7 +20,7 @@ Surfaces:
   Dashboard ──/api/v1──┤  auth · orgs · apps · releases · channels  │
   CLI ───────/api/v1──┤  analytics · environments · promote        │
   Devices ─/device/v1──┤                                            │
-  RN host (TS/Go SDK) ─┘        │               │                  │
+  RN host (TS SDK) ────┘        │               │                  │
                                 ▼               ▼                  │
                           ┌──────────┐   ┌────────────┐             │
                           │ Postgres │   │   RustFS   │             │
@@ -48,7 +47,6 @@ Surfaces:
 │   └── migrations/       versioned SQL migrations
 ├── packages/
 │   ├── ts-sdk/           @flota/sdk — TypeScript SDK (workspace package)
-│   ├── go-sdk/           flota-sdk  — Go SDK (separate Go 1.23 module)
 │   ├── dashboard/        React dashboard (Rsbuild, strict TS)
 │   └── cli/              interactive CLI (commander + prompts)
 ├── scripts/seed.mjs      demo-data seeder (idempotent)
@@ -69,7 +67,7 @@ pnpm --filter docs serve   # serves the built site
 ## Prerequisites
 
 - **Docker** (with Compose v2) — for the quickstart and backing services
-- **Go 1.26** — for the API and the Go SDK (`go.mod` pins the version)
+- **Go 1.26** — for the API (`go.mod` pins the version)
 - **Node ≥ 18** and **pnpm 9.15.9** (`corepack enable` picks the pinned version from `packageManager`)
 - **swag CLI v1.16.6** — one-time, only needed for `pnpm go:swag`:
   ```sh
@@ -203,20 +201,6 @@ Build and test:
 pnpm --filter @flota/sdk build
 pnpm --filter @flota/sdk check
 ```
-
-### Go (`flota-sdk`, packages/go-sdk)
-
-```go
-import sdk "flota-sdk"
-
-client, err := sdk.NewClient(sdk.ClientOptions{
-    BaseURL:   "http://localhost:8080", // empty = DefaultBaseURL
-    DeviceKey: "<device key>",          // X-FloTA-App-Key; or APIToken for server-side calls
-})
-// client.Resolve(ctx, sdk.ResolveOptions{...}), client.FetchBundle(ctx, url, wantSHA), sdk.NewReporter(client, ...)
-```
-
-Separate Go module (Go 1.23): build and test it in place — `cd packages/go-sdk && go build ./... && go test ./...`.
 
 ### CLI (packages/cli)
 

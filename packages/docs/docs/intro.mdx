@@ -39,7 +39,6 @@ FLOTA answers those questions. It is the layer between your release tooling
 | **Dashboard** (`packages/dashboard`) | React + Rsbuild admin UI — orgs, apps, releases, channels, analytics. Served same-origin by the API in the Docker stack. |
 | **CLI** (`packages/cli`) | Interactive `flota` command — login, orgs, apps, releases, channels, tokens. |
 | **TypeScript SDK** (`@flota/sdk`, `packages/ts-sdk`) | Resolve, bundle fetch with integrity verification, Re.Pack `ScriptManager` glue, and analytics for React Native hosts. |
-| **Go SDK** (`flota-sdk`, `packages/go-sdk`) | The same device surface for Go programs — resolve, bundle fetch, analytics — with retries and caching built in. |
 
 ## Architecture at a glance
 
@@ -49,7 +48,7 @@ FLOTA answers those questions. It is the layer between your release tooling
   Dashboard ──/api/v1──┤  auth · orgs · apps · releases · channels  │
   CLI ───────/api/v1──┤  analytics · environments · promote        │
   Devices ─/device/v1──┤                                            │
-  RN host (TS/Go SDK) ─┘        │               │                  │
+  RN host (TS SDK) ────┘        │               │                  │
                                 ▼               ▼                  │
                           ┌──────────┐   ┌────────────┐             │
                           │ Postgres │   │   RustFS   │             │
