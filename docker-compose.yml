@@ -1,8 +1,8 @@
 # Full local stack: PostgreSQL + RustFS + the FLOTA API serving the dashboard.
-# `docker compose up -d` (or `make up`) brings up everything at one URL:
+# `docker compose up -d` brings up everything at one URL:
 # http://localhost:8080 — dashboard, API, and swagger.
-# Host-run development (make run + pnpm dashboard) still works: the postgres
-# and rustfs services alone are what `make up` needs.
+# Host-run development (pnpm go:run + pnpm dashboard) still works: the postgres
+# and rustfs services alone are what `docker compose up -d postgres rustfs` needs.
 
 services:
   postgres:
