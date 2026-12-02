@@ -53,6 +53,7 @@ describe('channels rollout — mocked-server smoke', () => {
       serverUrl: `http://127.0.0.1:${PORT}`,
       currentOrg: 'acme',
       session: { accessToken: 'tok', refreshToken: 'ref', email: 'dev@acme.io' },
+      apiToken: null,
     });
 
     const lines: string[] = [];
