@@ -55,6 +55,7 @@ const channel: Channel = {
   app_id: 'app1',
   name: 'production',
   target_release_id: null,
+  rollout_percentage: 100,
   created_at: '2026-12-01T00:00:00Z',
   updated_at: '2026-12-01T00:00:00Z',
 };

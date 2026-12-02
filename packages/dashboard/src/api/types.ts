@@ -97,6 +97,8 @@ export interface Channel extends Timestamped {
   app_id: string;
   name: string;
   target_release_id: string | null;
+  /** Staged-rollout share of devices resolving the target (0-100, default 100). */
+  rollout_percentage: number;
 }
 
 // POST /orgs/:slug/apps/:app/releases → 201
