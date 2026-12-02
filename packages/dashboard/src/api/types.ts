@@ -1,0 +1,135 @@
+// Wire types mirroring server/internal/domain models and the api handler
+// request/response shapes. Kept in lockstep with the Go JSON tags.
+
+export type Role = 'owner' | 'admin' | 'member';
+export type AppKind = 'host' | 'mini';
+export type Platform = 'ios' | 'android';
+export type Runtime = 'jsc' | 'hermes';
+export type ReleaseStatus = 'draft' | 'published' | 'superseded' | 'rolled_back' | 'deleted';
+export type ArtifactKind = 'manifest' | 'container' | 'chunk' | 'asset';
+export type AnalyticsMetric = 'open' | 'download' | 'install' | 'rollback' | 'resolve_miss';
+
+export interface Timestamped {
+  id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface User extends Timestamped {
+  email: string;
+  name: string;
+  email_verified_at: string | null;
+}
+
+export interface Organization extends Timestamped {
+  name: string;
+  slug: string;
+}
+
+export interface OrgMembership {
+  org: Organization;
+  role: Role;
+}
+
+export interface Member extends Timestamped {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  user_id: string;
+}
+
+export interface Invitation extends Timestamped {
+  org_id: string;
+  email: string;
+  role: Role;
+  invited_by: string;
+  expires_at: string;
+  accepted_at: string | null;
+}
+
+export interface APIToken extends Timestamped {
+  user_id: string;
+  org_id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface APITokenCreated extends APIToken {
+  token: string;
+}
+
+export interface App extends Timestamped {
+  org_id: string;
+  name: string;
+  slug: string;
+  kind: AppKind;
+  bundle_id: string;
+  min_host_version: string;
+}
+
+export interface Release extends Timestamped {
+  app_id: string;
+  version: string;
+  platform: Platform;
+  runtime: Runtime;
+  status: ReleaseStatus;
+  release_channel: string;
+  mf_manifest_key: string;
+  published_at: string | null;
+  rolled_back_at: string | null;
+  created_by: string | null;
+}
+
+export interface ReleaseArtifact extends Timestamped {
+  release_id: string;
+  s3_key: string;
+  sha256: string;
+  size_bytes: number;
+  kind: ArtifactKind;
+}
+
+export interface Channel extends Timestamped {
+  app_id: string;
+  name: string;
+  target_release_id: string | null;
+}
+
+// POST /orgs/:slug/apps/:app/releases → 201
+export interface ArtifactUpload extends ReleaseArtifact {
+  upload_url: string;
+}
+
+export interface ReleaseCreated {
+  release: Release;
+  artifacts: ArtifactUpload[];
+}
+
+// GET /releases/:id → 200
+export interface ReleaseWithArtifacts {
+  release: Release;
+  artifacts: ReleaseArtifact[];
+}
+
+// GET /orgs/:slug/apps/:app/analytics → 200 (server/internal/analytics.AggRow)
+export interface AggRow {
+  bucket: string;
+  group: string;
+  count: number;
+}
+
+// GET /me → 200
+export interface MeResponse {
+  user: User;
+  orgs: OrgMembership[];
+}
+
+// GET /orgs/:slug → 200
+export interface OrgResponse {
+  org: Organization;
+  member_count: number;
+  role: Role;
+}

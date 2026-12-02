@@ -1,0 +1,94 @@
+import { useState } from 'react';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { appService } from '../api/services/apps';
+import { mapAnalyticsRows, METRIC_LABELS, LineChart, BarChart, Legend } from '../components/charts';
+import { Alert, EmptyState, Spinner } from '../components/ui';
+import { toApiError } from '../api/client';
+import type { AnalyticsMetric } from '../api/types';
+
+const METRICS = ['open', 'download', 'install', 'rollback'] as const satisfies readonly AnalyticsMetric[];
+const GROUP_BY = ['release', 'platform', 'version'] as const;
+
+// Metric tabs, date range, group-by; line + bar over the same data. While a
+// new range fetches, the last fetched frame stays on screen.
+export function AnalyticsPanel({ org, appSlug }: { org: string; appSlug: string }) {
+  const [metric, setMetric] = useState<AnalyticsMetric>('open');
+  const [days, setDays] = useState(7);
+  const [by, setBy] = useState<(typeof GROUP_BY)[number]>('platform');
+
+  const to = new Date();
+  const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000);
+  const query = useQuery({
+    queryKey: ['analytics', org, appSlug, metric, days, by],
+    queryFn: () =>
+      appService.analytics(org, appSlug, {
+        metric,
+        from: from.toISOString(),
+        to: to.toISOString(),
+        groupBy: days <= 2 ? 'hour' : 'day',
+        by,
+      }),
+    placeholderData: keepPreviousData,
+  });
+
+  if (query.isPending) return <Spinner />;
+  if (query.isError) return <Alert>{toApiError(query.error).message}</Alert>;
+
+  const data = mapAnalyticsRows(query.data);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex rounded-md border border-slate-300 bg-white text-sm" role="tablist" aria-label="Metric">
+          {METRICS.map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={metric === m}
+              onClick={() => setMetric(m)}
+              className={`px-3 py-1 ${metric === m ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}
+            >
+              {METRIC_LABELS[m]}
+            </button>
+          ))}
+        </div>
+        <select
+          aria-label="Date range"
+          value={days}
+          onChange={(e) => setDays(Number(e.target.value))}
+          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+        >
+          <option value={1}>Last 24 hours</option>
+          <option value={7}>Last 7 days</option>
+          <option value={30}>Last 30 days</option>
+        </select>
+        <select
+          aria-label="Group by"
+          value={by}
+          onChange={(e) => setBy(e.target.value as (typeof GROUP_BY)[number])}
+          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+        >
+          {GROUP_BY.map((g) => (
+            <option key={g} value={g}>by {g}</option>
+          ))}
+        </select>
+        <span className="text-sm text-slate-500">{data.total} events</span>
+      </div>
+
+      {data.series.length === 0 ? (
+        <EmptyState title={`No ${METRIC_LABELS[metric].toLowerCase()} reported yet`} hint="Devices report these events through the SDK — none have landed in this range." />
+      ) : (
+        <>
+          <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <Legend data={data} />
+            <LineChart data={data} />
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <BarChart data={data} />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
