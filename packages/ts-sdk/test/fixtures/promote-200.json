@@ -1,0 +1,16 @@
+{
+  "id": "01940000-0000-7000-8000-0000000000be",
+  "app_id": "01940000-0000-7000-8000-0000000000a1",
+  "version": "2026.12.02-1",
+  "platform": "ios",
+  "runtime": "hermes",
+  "status": "published",
+  "release_channel": "beta",
+  "mf_manifest_key": "org-acme/app-checkout/2026.12.02-1/ios/hermes/mf-manifest.json",
+  "published_at": "2026-12-02T09:00:00Z",
+  "rolled_back_at": null,
+  "created_by": "01940000-0000-7000-8000-0000000000u1",
+  "promoted_from_release_id": "01940000-0000-7000-8000-00000000000s",
+  "created_at": "2026-12-02T08:58:00Z",
+  "updated_at": "2026-12-02T09:00:00Z"
+}

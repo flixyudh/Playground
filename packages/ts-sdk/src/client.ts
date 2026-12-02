@@ -4,6 +4,7 @@
  */
 
 import { ApiError, HttpClient, type FetchLike, type FlotaAuth, type RequestOptions } from './http.js';
+import type { Environment } from './environments.js';
 import type {
   AnalyticsAggRow,
   AnalyticsQuery,
@@ -255,6 +256,22 @@ export class FlotaClient {
   /** Metadata-only rollback: re-points the channel, never deletes objects. */
   rollback(id: string): Promise<Release> {
     return this.req<Release>({ method: 'POST', path: `${V1}/releases/${id}/rollback` });
+  }
+
+  /**
+   * Promote a release to a later environment (staging → beta → production).
+   * The server creates a new release in the target environment sharing this
+   * release's artifact ids (no bytes move), records
+   * `promoted_from_release_id` provenance, and moves the target channel
+   * pointer — reusing the publish machinery. Same-environment and backward
+   * promotes are refused server-side; `canPromoteTo` mirrors that rule.
+   */
+  promoteRelease(orgSlug: string, appSlug: string, releaseId: string, to: Environment): Promise<Release> {
+    return this.req<Release>({
+      method: 'POST',
+      path: `${V1}/orgs/${orgSlug}/apps/${appSlug}/releases/${releaseId}/promote`,
+      body: { to },
+    });
   }
 
   deleteRelease(id: string): Promise<{ deleted: boolean }> {
