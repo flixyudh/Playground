@@ -72,6 +72,49 @@ func Supersede(prev *Release, at time.Time) {
 	}
 }
 
+// envRank is the fixed promote order: staging → beta → production.
+func envRank(env string) (int, bool) {
+	for i, e := range Environments {
+		if e == env {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// CanPromote is the pure promote rule: a release may be promoted only
+// forward through the fixed environment order (staging → beta → production),
+// from a servable source (published or superseded — a draft or rolled-back
+// release was never, or no longer is, serving), into an existing target
+// environment channel. Same-environment and backward promotes are refused;
+// rollback is the backward path.
+func CanPromote(rel *Release, targetEnv string, targetChannelExists bool) error {
+	if rel == nil {
+		return fmt.Errorf("release not found")
+	}
+	targetIdx, ok := envRank(targetEnv)
+	if !ok {
+		return fmt.Errorf("unknown environment %q", targetEnv)
+	}
+	sourceIdx, ok := envRank(rel.ReleaseChannel)
+	if !ok {
+		return fmt.Errorf("release is on non-environment channel %q and cannot be promoted", rel.ReleaseChannel)
+	}
+	if targetIdx == sourceIdx {
+		return fmt.Errorf("release is already on %s", targetEnv)
+	}
+	if targetIdx < sourceIdx {
+		return fmt.Errorf("cannot promote backward from %s to %s; roll back instead", rel.ReleaseChannel, targetEnv)
+	}
+	if rel.Status != ReleasePublished && rel.Status != ReleaseSuperseded {
+		return fmt.Errorf("release %s is %s; only published releases can be promoted", rel.Version, rel.Status)
+	}
+	if !targetChannelExists {
+		return fmt.Errorf("environment channel %s does not exist", targetEnv)
+	}
+	return nil
+}
+
 // PriorRelease picks the release a channel falls back to on rollback: the
 // most recently published release other than the current one, oldest-published
 // wins as the "previous" in version order by publish time. Superseded

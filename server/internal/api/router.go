@@ -112,6 +112,7 @@ func New(d Deps) *gin.Engine {
 	{
 		rel.POST("/:id/complete-upload", d.releaseAction(domain.PermUploadDraft), d.handleCompleteUpload)
 		rel.POST("/:id/publish", d.releaseAction(domain.PermPublishRelease), d.handlePublish)
+		rel.POST("/:id/promote", d.releaseAction(domain.PermPublishRelease), d.handlePromote)
 		rel.POST("/:id/rollback", d.releaseAction(domain.PermPublishRelease), d.handleRollback)
 		rel.DELETE("/:id", d.releaseAction(domain.PermPublishRelease), d.handleDeleteRelease)
 		rel.GET("/:id", d.releaseAction(domain.PermReadOrg), d.handleGetRelease)

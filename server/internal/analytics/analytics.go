@@ -108,9 +108,9 @@ func RecordResolveMiss(db *gorm.DB, orgID, appID uuid.UUID, deviceID *uuid.UUID,
 
 // AggRow is one aggregated bucket.
 type AggRow struct {
-	Bucket  string `json:"bucket"`
-	Group   string `json:"group"`
-	Count   int64  `json:"count"`
+	Bucket string `json:"bucket"`
+	Group  string `json:"group"`
+	Count  int64  `json:"count"`
 }
 
 // ValidGroupBy / valid metrics for the query endpoint.

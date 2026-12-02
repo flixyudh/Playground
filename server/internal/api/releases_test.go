@@ -54,11 +54,18 @@ func setupReleaseApp(t *testing.T, e *testEnv, base string) (orgSlug, appSlug, d
 	return orgSlug, appSlug, minted.Key
 }
 
-// createAndFillRelease creates a draft and uploads every artifact through
-// its presigned PUT URL.
+// createAndFillRelease creates a draft on the production channel and uploads
+// every artifact through its presigned PUT URL.
 func createAndFillRelease(t *testing.T, e *testEnv, orgSlug, appSlug, version string) releaseUpload {
 	t.Helper()
-	payload := `{"version":"` + version + `","platform":"ios","runtime":"hermes","channel":"production",
+	return createAndFillReleaseOnChannel(t, e, orgSlug, appSlug, version, "production")
+}
+
+// createAndFillReleaseOnChannel creates a draft on the named channel and
+// uploads every artifact through its presigned PUT URL.
+func createAndFillReleaseOnChannel(t *testing.T, e *testEnv, orgSlug, appSlug, version, channel string) releaseUpload {
+	t.Helper()
+	payload := `{"version":"` + version + `","platform":"ios","runtime":"hermes","channel":"` + channel + `",
 		"artifacts":[
 			{"filename":"mf-manifest.json","kind":"manifest","sha256":"aaa"},
 			{"filename":"container.bundle","kind":"container","sha256":"bbb"}
@@ -236,12 +243,13 @@ func TestResolveAuthAndMissPaths(t *testing.T) {
 
 	// 404 with resolve_miss: channel exists as a name but nothing published.
 	publishOne(t, e, orgSlug, appSlug, deviceKey, "4.0.0")
-	// Empty channel: a channel with no pointer.
-	code, body := e.doJSON(t, "POST", "/api/v1/orgs/"+orgSlug+"/apps/"+appSlug+"/channels", `{"name":"beta"}`)
+	// Empty channel: a custom channel with no pointer (env names are reserved
+	// and every app already has them with targets managed by promote/publish).
+	code, body := e.doJSON(t, "POST", "/api/v1/orgs/"+orgSlug+"/apps/"+appSlug+"/channels", `{"name":"canary"}`)
 	if code != http.StatusCreated {
 		t.Fatalf("create channel: got %d %s", code, body)
 	}
-	resp = e.doWith(t, anon, "GET", "/device/v1/resolve?app="+appSlug+"&channel=beta", nil, deviceHeaders(deviceKey))
+	resp = e.doWith(t, anon, "GET", "/device/v1/resolve?app="+appSlug+"&channel=canary", nil, deviceHeaders(deviceKey))
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("empty channel: want 404, got %d", resp.StatusCode)
 	}

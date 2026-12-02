@@ -996,6 +996,49 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/releases/{id}/promote": {
+            "post": {
+                "description": "Creates a new release row in the target environment channel sharing the source artifact objects (no byte copies in storage), records promoted_from_release_id provenance, moves the target environment pointer, and supersedes its previous target. Fixed order staging → beta → production; backward and same-environment promotes are refused.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "releases"
+                ],
+                "summary": "Promote a published release to a later environment",
+                "parameters": [
+                    {
+                        "description": "Target environment",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server_internal_api.promoteReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/flota_server_internal_domain.Release"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/releases/{id}/publish": {
             "post": {
                 "produces": [
@@ -1446,6 +1489,9 @@ const docTemplate = `{
                 "platform": {
                     "$ref": "#/definitions/flota_server_internal_domain.Platform"
                 },
+                "promoted_from_release_id": {
+                    "type": "string"
+                },
                 "published_at": {
                     "type": "string"
                 },
@@ -1823,6 +1869,17 @@ const docTemplate = `{
                 }
             }
         },
+        "server_internal_api.promoteReq": {
+            "type": "object",
+            "required": [
+                "to"
+            ],
+            "properties": {
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
         "server_internal_api.registerReq": {
             "type": "object",
             "required": [
@@ -1868,6 +1925,9 @@ const docTemplate = `{
                 },
                 "platform": {
                     "$ref": "#/definitions/flota_server_internal_domain.Platform"
+                },
+                "promoted_from_release_id": {
+                    "type": "string"
                 },
                 "published_at": {
                     "type": "string"
