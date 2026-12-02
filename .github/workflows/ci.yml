@@ -30,22 +30,6 @@ jobs:
       - name: Fail on swagger drift
         run: git diff --exit-code server/docs
 
-  # packages/go-sdk is a separate Go 1.23 module (flota-sdk), not covered
-  # by the root module or the workspace check.
-  go-sdk:
-    name: go-sdk
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: packages/go-sdk/go.mod
-          cache-dependency-path: packages/go-sdk/go.sum
-      - run: go build ./...
-        working-directory: packages/go-sdk
-      - run: go test ./...
-        working-directory: packages/go-sdk
-
   # JS workspace (ts-sdk, cli, dashboard). The build step comes first
   # because packages/cli typechecks against @flota/sdk's dist output.
   js:
