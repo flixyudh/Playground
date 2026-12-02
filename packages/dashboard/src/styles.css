@@ -1,3 +1,113 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * Semantic color tokens. Light values on :root, dark values on .dark (the
+ * class is set pre-bundle by the inline init script in html.template, so the
+ * first frame is already correct). The chart-* variables feed the SVG charts
+ * in components/charts.tsx, which read them via stroke="var(--chart-…)" so
+ * the graphs flip with the theme like every other surface.
+ */
+:root {
+  --flota-page: #f8fafc; /* slate-50 */
+  --flota-surface: #ffffff;
+  --flota-surface-2: #f1f5f9; /* slate-100 — hover fills, table heads, rows */
+  --flota-edge: #e2e8f0; /* slate-200 */
+  --flota-edge-strong: #cbd5e1; /* slate-300 — inputs, dashed empty states */
+  --flota-ink: #0f172a; /* slate-900 */
+  --flota-ink-2: #475569; /* slate-600 */
+  --flota-ink-3: #64748b; /* slate-500 — secondary text, icons */
+  --flota-accent: #4f46e5; /* indigo-600 */
+  --flota-accent-strong: #4338ca; /* indigo-700 */
+  --flota-accent-soft: #eef2ff; /* indigo-50 */
+  --flota-accent-edge: #818cf8; /* indigo-400 — card hover ring/border */
+  --flota-danger: #dc2626; /* red-600 */
+  --flota-danger-hover: #ef4444; /* red-500 */
+  --flota-danger-soft: #fef2f2; /* red-50 */
+  --flota-danger-edge: #fecaca; /* red-200 */
+  --flota-success: #059669; /* emerald-600 */
+  --flota-success-soft: #ecfdf5; /* emerald-50 */
+  --flota-success-edge: #a7f3d0; /* emerald-200 */
+  --flota-scrim: rgb(15 23 42 / 0.4); /* slate-900/40 modal + drawer overlay */
+
+  --flota-badge-draft: #fef3c7; /* amber-100 */
+  --flota-badge-draft-text: #92400e; /* amber-800 */
+  --flota-badge-published: #d1fae5; /* emerald-100 */
+  --flota-badge-published-text: #065f46; /* emerald-800 */
+  --flota-badge-superseded: #f1f5f9; /* slate-100 */
+  --flota-badge-superseded-text: #475569; /* slate-600 */
+  --flota-badge-rolled-back: #ffe4e6; /* rose-100 */
+  --flota-badge-rolled-back-text: #be123c; /* rose-700 */
+  --flota-badge-owner: #ede9fe; /* violet-100 */
+  --flota-badge-owner-text: #5b21b6; /* violet-800 */
+  --flota-badge-admin: #dbeafe; /* blue-100 */
+  --flota-badge-admin-text: #1e40af; /* blue-800 */
+  --flota-badge-member: #f1f5f9; /* slate-100 */
+  --flota-badge-member-text: #475569; /* slate-600 */
+  --flota-badge-host: #e0f2fe; /* sky-100 */
+  --flota-badge-host-text: #0369a1; /* sky-800 */
+  --flota-badge-mini: #f5d0fe; /* fuchsia-100 */
+  --flota-badge-mini-text: #86198f; /* fuchsia-800 */
+
+  /* Chart palette — same hues as the pre-token hex literals (charts.tsx). */
+  --chart-1: #4f46e5; /* indigo-600 */
+  --chart-2: #0891b2; /* cyan-600 */
+  --chart-3: #d97706; /* amber-600 */
+  --chart-4: #db2777; /* pink-600 */
+  --chart-5: #059669; /* emerald-600 */
+  --chart-grid: #e2e8f0; /* slate-200 */
+  --chart-label: #64748b; /* slate-500 */
+}
+
+.dark {
+  --flota-page: #0b1120; /* slate-950 tuned down */
+  --flota-surface: #1e293b; /* slate-800 */
+  --flota-surface-2: #334155; /* slate-700 */
+  --flota-edge: #334155; /* slate-700 */
+  --flota-edge-strong: #475569; /* slate-600 */
+  --flota-ink: #f1f5f9; /* slate-100 */
+  --flota-ink-2: #cbd5e1; /* slate-300 */
+  --flota-ink-3: #94a3b8; /* slate-400 */
+  --flota-accent: #818cf8; /* indigo-400 — brighter for dark backgrounds */
+  --flota-accent-strong: #a5b4fc; /* indigo-300 */
+  --flota-accent-soft: #312e81; /* indigo-900 */
+  --flota-accent-edge: #6366f1; /* indigo-500 */
+  --flota-danger: #f87171; /* red-400 */
+  --flota-danger-hover: #fca5a5; /* red-300 */
+  --flota-danger-soft: #450a0a; /* red-950 */
+  --flota-danger-edge: #7f1d1d; /* red-900 */
+  --flota-success: #34d399; /* emerald-400 */
+  --flota-success-soft: #022c22; /* emerald-950 */
+  --flota-success-edge: #064e3b; /* emerald-900 */
+  --flota-warning: #fcd34d; /* amber-300 */
+  --flota-scrim: rgb(0 0 0 / 0.6);
+
+  /* Status tones: dim 100-level fills, lift 800-level text. */
+  --flota-badge-draft: #78350f; /* amber-900 */
+  --flota-badge-draft-text: #fde68a; /* amber-200 */
+  --flota-badge-published: #064e3b; /* emerald-900 */
+  --flota-badge-published-text: #a7f3d0; /* emerald-200 */
+  --flota-badge-superseded: #334155; /* slate-700 */
+  --flota-badge-superseded-text: #cbd5e1; /* slate-300 */
+  --flota-badge-rolled-back: #881337; /* rose-900 */
+  --flota-badge-rolled-back-text: #fecdd3; /* rose-200 */
+  --flota-badge-owner: #4c1d95; /* violet-900 */
+  --flota-badge-owner-text: #ddd6fe; /* violet-200 */
+  --flota-badge-admin: #1e3a8a; /* blue-900 */
+  --flota-badge-admin-text: #bfdbfe; /* blue-200 */
+  --flota-badge-member: #334155; /* slate-700 */
+  --flota-badge-member-text: #cbd5e1; /* slate-300 */
+  --flota-badge-host: #075985; /* sky-900 */
+  --flota-badge-host-text: #bae6fd; /* sky-200 */
+  --flota-badge-mini: #701a75; /* fuchsia-900 */
+  --flota-badge-mini-text: #f5d0fe; /* fuchsia-200 */
+
+  --chart-1: #a5b4fc; /* indigo-300 */
+  --chart-2: #67e8f9; /* cyan-300 */
+  --chart-3: #fcd34d; /* amber-300 */
+  --chart-4: #f9a8d4; /* pink-300 */
+  --chart-5: #6ee7b7; /* emerald-300 */
+  --chart-grid: #334155; /* slate-700 */
+  --chart-label: #94a3b8; /* slate-400 */
+}

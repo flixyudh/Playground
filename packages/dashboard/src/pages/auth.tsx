@@ -10,13 +10,13 @@ import { toApiError } from '../api/client';
 // Anonymous shell shared by every auth screen.
 export function AuthShell({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="mb-6 text-center text-2xl font-semibold text-slate-900">
-          <span className="text-indigo-600">FLOTA</span> · {title}
+    <div className="flex min-h-screen items-center justify-center bg-page px-4">
+      <div className="w-full max-w-sm rounded-lg border border-edge bg-surface p-8 shadow-sm">
+        <h1 className="mb-6 text-center text-2xl font-semibold text-ink">
+          <span className="text-accent">FLOTA</span> · {title}
         </h1>
         {children}
-        {footer ? <div className="mt-4 text-center text-sm text-slate-500">{footer}</div> : null}
+        {footer ? <div className="mt-4 text-center text-sm text-ink-3">{footer}</div> : null}
       </div>
     </div>
   );
@@ -61,7 +61,7 @@ export function LoginPage() {
   return (
     <AuthShell
       title="Log in"
-      footer={<span>No account? <Link className="text-indigo-600 hover:underline" to="/register">Register</Link></span>}
+      footer={<span>No account? <Link className="text-accent hover:underline" to="/register">Register</Link></span>}
     >
       <form className="space-y-4" onSubmit={submit} noValidate>
         {error ? <Alert>{error}</Alert> : null}
@@ -76,8 +76,8 @@ export function LoginPage() {
         </Button>
       </form>
       <div className="mt-4 flex justify-between text-sm">
-        <Link className="text-indigo-600 hover:underline" to="/forgot-password">Forgot password?</Link>
-        <Link className="text-indigo-600 hover:underline" to="/verify-email">Verify email</Link>
+        <Link className="text-accent hover:underline" to="/forgot-password">Forgot password?</Link>
+        <Link className="text-accent hover:underline" to="/verify-email">Verify email</Link>
       </div>
     </AuthShell>
   );
@@ -112,14 +112,14 @@ export function RegisterPage() {
       <AuthShell title="Check your email">
         <Alert tone="success">Verification link sent to {form.email}. The link appears in the server log in development.</Alert>
         <div className="mt-4 text-center text-sm">
-          <Link className="text-indigo-600 hover:underline" to="/verify-email">I have a verification token</Link>
+          <Link className="text-accent hover:underline" to="/verify-email">I have a verification token</Link>
         </div>
       </AuthShell>
     );
   }
 
   return (
-    <AuthShell title="Register" footer={<span>Have an account? <Link className="text-indigo-600 hover:underline" to="/login">Log in</Link></span>}>
+    <AuthShell title="Register" footer={<span>Have an account? <Link className="text-accent hover:underline" to="/login">Log in</Link></span>}>
       <form className="space-y-4" onSubmit={submit} noValidate>
         {error ? <Alert>{error}</Alert> : null}
         <Field label="Name" error={fieldErrors['name']}>
@@ -146,7 +146,7 @@ export function ForgotPasswordPage() {
   const send = useMutation({ mutationFn: authService.forgotPassword, onSuccess: () => setSent(true) });
 
   return (
-    <AuthShell title="Forgot password" footer={<Link className="text-indigo-600 hover:underline" to="/login">Back to login</Link>}>
+    <AuthShell title="Forgot password" footer={<Link className="text-accent hover:underline" to="/login">Back to login</Link>}>
       {sent ? (
         <Alert tone="success">If that address is registered, a single-use reset link was sent (server log in development).</Alert>
       ) : (
@@ -283,7 +283,7 @@ export function InviteAcceptPage() {
       ) : (
         <>
           {error ? <div className="mb-4"><Alert>{error}</Alert></div> : null}
-          <p className="text-sm text-slate-600">Log in or register first — the invitation attaches to your account.</p>
+          <p className="text-sm text-ink-2">Log in or register first — the invitation attaches to your account.</p>
           <Button className="mt-4 w-full" onClick={() => {
             const next = encodeURIComponent(location.pathname + location.search);
             window.location.assign(`/login?next=${next}`);

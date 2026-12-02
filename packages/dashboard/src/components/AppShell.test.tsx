@@ -8,7 +8,15 @@ import { authService } from '../api/services/auth';
 import { orgService } from '../api/services/orgs';
 import { appService } from '../api/services/apps';
 import { useAuthStore } from '../stores/auth';
+import { useThemeStore, initTheme } from '../stores/theme';
 import type { App, OrgMembership, Organization, User } from '../api/types';
+
+// The test.setup.ts mock exposes a live controller for the system preference.
+interface MediaController {
+  setSystemDark: (dark: boolean) => void;
+}
+
+const systemDark = (dark: boolean) => (window as unknown as { __mediaController: MediaController }).__mediaController.setSystemDark(dark);
 
 vi.mock('../api/services/auth', () => ({
   authService: { logout: vi.fn() },
@@ -163,6 +171,53 @@ describe('AppShell navbar', () => {
     await userEvent.click(screen.getByRole('button', { name: /Log out/ }));
     expect(authService.logout).toHaveBeenCalledOnce();
     expect(useAuthStore.getState().user).toBeNull();
+  });
+});
+
+describe('AppShell theme toggle', () => {
+  beforeEach(() => {
+    // Production wires the live system-follow listener in main.tsx; the test
+    // harness mirrors that wiring.
+    initTheme();
+    useThemeStore.setState({ pref: 'system' });
+    document.documentElement.classList.remove('dark');
+    localStorage.removeItem('flota-theme');
+  });
+
+  it('renders a three-way segmented toggle and marks the active preference', async () => {
+    renderShell({ route: '/' });
+    const group = await screen.findByRole('group', { name: 'Color theme' });
+    expect(within(group).getByRole('button', { name: 'Light theme' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(group).getByRole('button', { name: 'Follow system theme' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(group).getByRole('button', { name: 'Dark theme' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('flips the document dark class and persists the choice', async () => {
+    renderShell({ route: '/' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Dark theme' }));
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(localStorage.getItem('flota-theme')).toContain('"pref":"dark"');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Light theme' }));
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+  });
+
+  it('follows live system changes while on the system preference', async () => {
+    renderShell({ route: '/' });
+    await screen.findByRole('group', { name: 'Color theme' });
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+    systemDark(true);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    systemDark(false);
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+  });
+
+  it('paints dark immediately when the system preference is dark', async () => {
+    systemDark(true);
+    renderShell({ route: '/' });
+    await screen.findByRole('group', { name: 'Color theme' });
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
   });
 });
 

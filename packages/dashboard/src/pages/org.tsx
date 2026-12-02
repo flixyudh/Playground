@@ -56,8 +56,8 @@ function OrgSummaries({ orgs }: { orgs: string[] }) {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {(appsResult.data ?? []).map((app) => (
             <Card key={app.id}>
-              <p className="font-medium text-slate-900">{app.name}</p>
-              <p className="text-xs text-slate-500">{app.kind} · {app.slug}</p>
+              <p className="font-medium text-ink">{app.name}</p>
+              <p className="text-xs text-ink-3">{app.kind} · {app.slug}</p>
             </Card>
           ))}
         </div>
@@ -131,12 +131,12 @@ export function OrgOverview() {
   return (
     <div className="space-y-6">
       <header className="flex items-center justify-between">
-        <Link to={`/${org}/members`} className="text-sm text-indigo-600 hover:underline">Manage members</Link>
+        <Link to={`/${org}/members`} className="text-sm text-accent hover:underline">Manage members</Link>
       </header>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Card><p className="text-2xl font-semibold">{orgResult.data.member_count}</p><p className="text-sm text-slate-500">Members</p></Card>
-        <Card><p className="text-2xl font-semibold">{apps.length}</p><p className="text-sm text-slate-500">Apps</p></Card>
-        <Card><p className="text-2xl font-semibold">{(invitationsResult.data ?? []).length}</p><p className="text-sm text-slate-500">Pending invitations</p></Card>
+        <Card><p className="text-2xl font-semibold">{orgResult.data.member_count}</p><p className="text-sm text-ink-3">Members</p></Card>
+        <Card><p className="text-2xl font-semibold">{apps.length}</p><p className="text-sm text-ink-3">Apps</p></Card>
+        <Card><p className="text-2xl font-semibold">{(invitationsResult.data ?? []).length}</p><p className="text-sm text-ink-3">Pending invitations</p></Card>
       </div>
       {apps.length === 0 ? (
         <EmptyState title="No apps yet" hint="Register a host or mini app — releases and analytics live under apps." />
@@ -144,12 +144,12 @@ export function OrgOverview() {
         <div className="grid gap-3 sm:grid-cols-2">
           {apps.map((app) => (
             <Link key={app.id} to={`/${org}/apps/${app.slug}`} className="block">
-              <Card className="hover:border-indigo-400">
+              <Card className="hover:border-accent-edge">
                 <div className="flex items-center justify-between">
-                  <p className="font-medium text-slate-900">{app.name}</p>
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{app.kind}</span>
+                  <p className="font-medium text-ink">{app.name}</p>
+                  <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-ink-2">{app.kind}</span>
                 </div>
-                <p className="mt-1 text-xs text-slate-500">{app.bundle_id || app.slug} · min host {app.min_host_version}</p>
+                <p className="mt-1 text-xs text-ink-3">{app.bundle_id || app.slug} · min host {app.min_host_version}</p>
               </Card>
             </Link>
           ))}
@@ -197,14 +197,14 @@ export function MembersPage() {
         <Button onClick={() => setInviteOpen(true)}>Invite by email</Button>
       </header>
       {error ? <Alert>{error}</Alert> : null}
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+      <div className="overflow-hidden rounded-lg border border-edge bg-surface">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+          <thead className="bg-page text-left text-xs uppercase text-ink-3">
             <tr><th className="px-4 py-2">Email</th><th className="px-4 py-2">Name</th><th className="px-4 py-2">Role</th><th className="px-4 py-2" /></tr>
           </thead>
           <tbody>
             {members.data.map((m) => (
-              <tr key={m.user_id} className="border-t border-slate-100">
+              <tr key={m.user_id} className="border-t border-edge">
                 <td className="px-4 py-2">{m.email}</td>
                 <td className="px-4 py-2">{m.name}</td>
                 <td className="px-4 py-2">
@@ -212,7 +212,7 @@ export function MembersPage() {
                     aria-label={`Role for ${m.email}`}
                     value={m.role}
                     onChange={(e) => setRole.mutate({ userID: m.user_id, next: e.target.value as 'owner' | 'admin' | 'member' })}
-                    className="rounded border border-slate-300 px-2 py-1 text-sm"
+                    className="rounded border border-edge-strong px-2 py-1 text-sm"
                   >
                     <option value="owner">owner</option>
                     <option value="admin">admin</option>
@@ -238,15 +238,15 @@ export function MembersPage() {
 function InvitationList({ invitations }: { invitations: { id: string; email: string; role: string; expires_at: string }[] }) {
   return (
     <section className="space-y-2">
-      <h2 className="text-lg font-medium text-slate-900">Pending invitations</h2>
+      <h2 className="text-lg font-medium text-ink">Pending invitations</h2>
       {invitations.length === 0 ? (
-        <p className="text-sm text-slate-500">No pending invitations.</p>
+        <p className="text-sm text-ink-3">No pending invitations.</p>
       ) : (
-        <ul className="divide-y rounded-lg border border-slate-200 bg-white">
+        <ul className="divide-y rounded-lg border border-edge bg-surface">
           {invitations.map((inv) => (
             <li key={inv.id} className="flex items-center justify-between px-4 py-2 text-sm">
               <span>{inv.email}</span>
-              <span className="text-slate-500">{inv.role} · expires {formatRelative(inv.expires_at)}</span>
+              <span className="text-ink-3">{inv.role} · expires {formatRelative(inv.expires_at)}</span>
             </li>
           ))}
         </ul>
@@ -288,7 +288,7 @@ function InviteModal({ org, onClose }: { org: string; onClose: () => void }) {
             <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
           <Field label="Role">
-            <select value={role} onChange={(e) => setRole(e.target.value as 'owner' | 'admin' | 'member')} className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm">
+            <select value={role} onChange={(e) => setRole(e.target.value as 'owner' | 'admin' | 'member')} className="w-full rounded-md border border-edge-strong px-3 py-1.5 text-sm">
               <option value="member">member</option>
               <option value="admin">admin</option>
               <option value="owner">owner</option>
@@ -350,12 +350,12 @@ export function TokensPage() {
       ) : (tokens.data ?? []).length === 0 ? (
         <EmptyState title="No API tokens" hint="Create a token for CLI or device-server automation." />
       ) : (
-        <ul className="divide-y rounded-lg border border-slate-200 bg-white text-sm">
+        <ul className="divide-y rounded-lg border border-edge bg-surface text-sm">
           {(tokens.data ?? []).map((t) => (
             <li key={t.id} className="flex items-center justify-between px-4 py-2">
               <div>
                 <p className="font-medium">{t.name}</p>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-ink-3">
                   prefix {t.prefix} · {t.revoked_at ? 'revoked' : `last used ${formatRelative(t.last_used_at)}`}
                 </p>
               </div>

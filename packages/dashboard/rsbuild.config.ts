@@ -18,5 +18,8 @@ export default defineConfig({
   },
   html: {
     title: 'FLOTA',
+    // Custom template: the inline theme-init script must run before the
+    // bundle so the first frame is painted in the right theme.
+    template: './html.template',
   },
 });

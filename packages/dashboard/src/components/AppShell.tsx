@@ -9,6 +9,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Monitor,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Rocket,
@@ -19,6 +21,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuthStore } from '../stores/auth';
+import { useThemeStore, type ThemePreference } from '../stores/theme';
 import { authService } from '../api/services/auth';
 import { orgService } from '../api/services/orgs';
 import { appService } from '../api/services/apps';
@@ -67,7 +70,7 @@ interface NavItem {
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors ${
-    isActive ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+    isActive ? 'bg-accent-soft font-medium text-accent-strong' : 'text-ink-2 hover:bg-surface-2 hover:text-ink'
   }`;
 
 interface SidebarBodyProps {
@@ -89,7 +92,7 @@ function SidebarBody({ globalNav, orgNav, orgs, apps, orgSlug, collapsed, onSwit
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-3">
       <div className="flex items-center justify-between gap-2 px-1">
-        <NavLink to="/" className="flex items-center gap-2 text-lg font-semibold text-indigo-600" onClick={onNavigate}>
+        <NavLink to="/" className="flex items-center gap-2 text-lg font-semibold text-accent" onClick={onNavigate}>
           <Rocket className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span className={collapsed ? 'sr-only' : ''}>FLOTA</span>
         </NavLink>
@@ -98,7 +101,7 @@ function SidebarBody({ globalNav, orgNav, orgs, apps, orgSlug, collapsed, onSwit
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-expanded={!collapsed}
           onClick={onToggleCollapse}
-          className="hidden rounded p-1 text-slate-500 hover:bg-slate-100 md:block"
+          className="hidden rounded p-1 text-ink-3 hover:bg-surface-2 md:block"
         >
           {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
         </button>
@@ -111,7 +114,7 @@ function SidebarBody({ globalNav, orgNav, orgs, apps, orgSlug, collapsed, onSwit
             title={activeOrg?.name ?? orgSlug}
             aria-label={`Active organization ${activeOrg?.name ?? orgSlug} — expand to switch`}
             onClick={onToggleCollapse}
-            className="flex items-center justify-center rounded-md bg-indigo-50 py-2 text-sm font-semibold text-indigo-700"
+            className="flex items-center justify-center rounded-md bg-accent-soft py-2 text-sm font-semibold text-accent-strong"
           >
             {(activeOrg?.name ?? orgSlug).charAt(0).toUpperCase()}
           </button>
@@ -143,7 +146,7 @@ function SidebarBody({ globalNav, orgNav, orgs, apps, orgSlug, collapsed, onSwit
 
       {apps.length > 0 ? (
         <section aria-label="Applications" className="flex flex-col gap-1">
-          <p className={`px-3 text-xs font-medium uppercase text-slate-400 ${collapsed ? 'sr-only' : ''}`}>Apps</p>
+          <p className={`px-3 text-xs font-medium uppercase text-ink-3 ${collapsed ? 'sr-only' : ''}`}>Apps</p>
           {apps.map((app) => (
             <NavLink key={app.id} to={`/${orgSlug}/apps/${app.slug}`} className={navLinkClass} onClick={onNavigate} title={collapsed ? app.name : undefined}>
               <Boxes className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -222,23 +225,23 @@ export function AppShell() {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex min-h-screen bg-page">
       <aside
         data-testid="sidebar"
         aria-label="Sidebar"
-        className={`${collapsed ? 'w-16' : 'w-64'} hidden shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] md:flex`}
+        className={`${collapsed ? 'w-16' : 'w-64'} hidden shrink-0 flex-col border-r border-edge bg-surface transition-[width] md:flex`}
       >
         <SidebarBody {...sidebarProps} collapsed={collapsed} />
       </aside>
 
       {drawerOpen ? (
         <div className="fixed inset-0 z-40 md:hidden" data-testid="drawer">
-          <div className="absolute inset-0 bg-slate-900/40" aria-hidden="true" onClick={() => setDrawerOpen(false)} />
-          <aside aria-label="Sidebar" className="absolute inset-y-0 left-0 flex w-64 flex-col border-r border-slate-200 bg-white">
+          <div className="absolute inset-0 bg-scrim" aria-hidden="true" onClick={() => setDrawerOpen(false)} />
+          <aside aria-label="Sidebar" className="absolute inset-y-0 left-0 flex w-64 flex-col border-r border-edge bg-surface">
             <button
               type="button"
               aria-label="Close navigation"
-              className="absolute right-2 top-2 z-10 rounded p-1 text-slate-500 hover:bg-slate-100"
+              className="absolute right-2 top-2 z-10 rounded p-1 text-ink-3 hover:bg-surface-2"
               onClick={() => setDrawerOpen(false)}
             >
               <X className="h-4 w-4" />
@@ -249,19 +252,19 @@ export function AppShell() {
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+        <header className="sticky top-0 z-30 border-b border-edge bg-surface">
           <div className="flex items-center gap-3 px-4 py-3">
             <button
               type="button"
               aria-label="Open navigation"
-              className="rounded p-1 text-slate-500 hover:bg-slate-100 md:hidden"
+              className="rounded p-1 text-ink-3 hover:bg-surface-2 md:hidden"
               onClick={() => setDrawerOpen(true)}
             >
               <Menu className="h-5 w-5" />
             </button>
             <div className="min-w-0">
               <nav aria-label="Breadcrumb" className="hidden sm:block">
-                <ol className="flex items-center gap-1 text-xs text-slate-500">
+                <ol className="flex items-center gap-1 text-xs text-ink-3">
                   {crumbs.map((crumb, i) => (
                     <li key={`${crumb.label}-${i}`} className="flex items-center gap-1">
                       {i > 0 ? <span aria-hidden="true">/</span> : null}
@@ -276,13 +279,10 @@ export function AppShell() {
                   ))}
                 </ol>
               </nav>
-              <h1 className="truncate text-base font-semibold text-slate-900">{title}</h1>
+              <h1 className="truncate text-base font-semibold text-ink">{title}</h1>
             </div>
             <div className="ml-auto flex items-center gap-2">
-              {/* Placeholder — PR-3 wires the real light/dark/system toggle. */}
-              <button type="button" aria-label="Toggle theme" title="Theme switching arrives in the next release" className="rounded p-2 text-slate-500 hover:bg-slate-100">
-                <Sun className="h-4 w-4" />
-              </button>
+              <ThemeToggle />
               <UserMenu email={user?.email ?? ''} pending={logout.isPending} onLogout={() => logout.mutate()} />
             </div>
           </div>
@@ -291,6 +291,37 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+    </div>
+  );
+}
+
+// Segmented light/dark/system control mounted in the navbar. The three
+// buttons share the toggle group; the active preference is highlighted, not
+// the resolved mode, so picking 'system' is always reachable.
+const THEME_OPTIONS: { value: ThemePreference; label: string; icon: LucideIcon }[] = [
+  { value: 'light', label: 'Light theme', icon: Sun },
+  { value: 'system', label: 'Follow system theme', icon: Monitor },
+  { value: 'dark', label: 'Dark theme', icon: Moon },
+];
+
+export function ThemeToggle() {
+  const pref = useThemeStore((s) => s.pref);
+  const setPref = useThemeStore((s) => s.setPref);
+  return (
+    <div role="group" aria-label="Color theme" data-testid="theme-toggle" className="flex items-center rounded-md border border-edge p-0.5">
+      {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
+        <button
+          key={value}
+          type="button"
+          aria-label={label}
+          aria-pressed={pref === value}
+          title={label}
+          onClick={() => setPref(value)}
+          className={`rounded px-1.5 py-1 transition-colors ${pref === value ? 'bg-accent-soft text-accent-strong' : 'text-ink-3 hover:bg-surface-2 hover:text-ink'}`}
+        >
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </button>
+      ))}
     </div>
   );
 }
@@ -304,14 +335,14 @@ function UserMenu({ email, pending, onLogout }: { email: string; pending: boolea
         aria-label="User menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-100"
+        className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-ink-2 hover:bg-surface-2"
       >
         <span className="hidden max-w-40 truncate sm:block">{email}</span>
         <ChevronDown className="h-4 w-4" aria-hidden="true" />
       </button>
       {open ? (
-        <div className="absolute right-0 z-50 mt-2 w-56 rounded-md border border-slate-200 bg-white p-2 shadow-lg">
-          <p className="truncate px-2 py-1 text-xs text-slate-500">{email}</p>
+        <div className="absolute right-0 z-50 mt-2 w-56 rounded-md border border-edge bg-surface p-2 shadow-lg">
+          <p className="truncate px-2 py-1 text-xs text-ink-3">{email}</p>
           <button
             type="button"
             onClick={() => {
@@ -319,7 +350,7 @@ function UserMenu({ email, pending, onLogout }: { email: string; pending: boolea
               onLogout();
             }}
             disabled={pending}
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-100"
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm text-ink-2 hover:bg-surface-2"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" /> {pending ? 'Logging out…' : 'Log out'}
           </button>

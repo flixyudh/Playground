@@ -40,7 +40,17 @@ export const METRIC_LABELS: Record<AnalyticsMetric, string> = {
   resolve_miss: 'Resolve misses',
 };
 
-const GROUP_COLORS = ['#4f46e5', '#0891b2', '#d97706', '#db2777', '#059669'];
+// Chart palette reads the same CSS variables the token layer uses
+// (styles.css), so SVG colors flip with the theme like every other surface.
+// Index-order pairing with --chart-1..5; the fallback covers the impossible
+// "more groups than palette entries" index the same way the hex literals did.
+const GROUP_COLORS = [
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+] as const;
 
 // Draw coordinates for one polyline over width/height minus label gutters.
 function linePoints(series: number[], width: number, height: number, max: number): string {
@@ -106,7 +116,7 @@ export function BarChart({ data, width = 640, height = 240 }: ChartProps) {
     <svg role="img" aria-label="Events per bucket" viewBox={`0 0 ${width} ${height}`} className="w-full">
       {[0, 0.5, 1].map((f) => {
         const y = 8 + innerH - f * innerH;
-        return <line key={f} x1={padLeft} x2={width - 8} y1={y} y2={y} stroke="#e2e8f0" strokeWidth="1" />;
+        return <line key={f} x1={padLeft} x2={width - 8} y1={y} y2={y} stroke="var(--chart-grid)" strokeWidth="1" />;
       })}
       {data.series.map((s, gIdx) =>
         s.points.map((p, bIdx) => {
@@ -118,7 +128,7 @@ export function BarChart({ data, width = 640, height = 240 }: ChartProps) {
               y={8 + innerH - h}
               width={Math.max(barW - 1, 2)}
               height={h}
-              fill={GROUP_COLORS[gIdx % GROUP_COLORS.length] ?? '#4f46e5'}
+              fill={GROUP_COLORS[gIdx % GROUP_COLORS.length] ?? 'var(--chart-1)'}
             />
           );
         }),
@@ -129,10 +139,10 @@ export function BarChart({ data, width = 640, height = 240 }: ChartProps) {
 
 export function Legend({ data }: { data: MappedAnalytics }) {
   return (
-    <ul className="flex flex-wrap gap-3 text-xs text-slate-600">
+    <ul className="flex flex-wrap gap-3 text-xs text-ink-2">
       {data.series.map((s, idx) => (
         <li key={s.group} className="flex items-center gap-1">
-          <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: GROUP_COLORS[idx % GROUP_COLORS.length] ?? '#4f46e5' }} />
+          <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: GROUP_COLORS[idx % GROUP_COLORS.length] ?? 'var(--chart-1)' }} />
           {s.group}
         </li>
       ))}

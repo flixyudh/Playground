@@ -89,7 +89,7 @@ function SortHeader({ column, sort, onSort }: { column: SortColumn; sort: { colu
   const active = sort.column === column;
   return (
     <th className="px-4 py-2" aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
-      <button type="button" onClick={() => onSort(column)} className={`inline-flex items-center gap-1 ${active ? 'text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}>
+      <button type="button" onClick={() => onSort(column)} className={`inline-flex items-center gap-1 ${active ? 'text-ink' : 'text-ink-3 hover:text-ink-2'}`}>
         {SORT_LABELS[column]}
         <span aria-hidden="true">{active ? (sort.direction === 'asc' ? '▲' : '▼') : '↕'}</span>
       </button>
@@ -110,9 +110,9 @@ function ChannelTable({ org, appSlug, channels, releases, envFilter, onOpenHisto
   }, [channels, releases, envFilter, sort.column, sort.direction]);
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200">
+    <div className="overflow-x-auto rounded-lg border border-edge">
       <table className="w-full text-sm" data-testid="channels-table">
-        <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+        <thead className="bg-page text-left text-xs uppercase text-ink-3">
           <tr>
             <SortHeader column="name" sort={sort} onSort={onSort} />
             <SortHeader column="environment" sort={sort} onSort={onSort} />
@@ -123,19 +123,19 @@ function ChannelTable({ org, appSlug, channels, releases, envFilter, onOpenHisto
         </thead>
         <tbody>
           {rows.map(({ channel, environment, target }) => (
-            <tr key={channel.id} data-testid="channel-row" className="border-t border-slate-100 align-top">
+            <tr key={channel.id} data-testid="channel-row" className="border-t border-edge align-top">
               <td className="px-4 py-2 font-medium">{channel.name}</td>
               <td className="px-4 py-2">
-                <Badge value={environment ?? 'custom channel'} className={environment ? '' : '!bg-slate-50 !text-slate-400'} />
+                <Badge value={environment ?? 'custom channel'} className={environment ? '' : '!bg-page !text-ink-3'} />
               </td>
               <td className="px-4 py-2">
                 {target ? (
                   <span data-testid={`channel-target-${channel.name}`}>
                     <span className="font-mono text-xs">{target.version}</span>
-                    <span className="block text-xs text-slate-500">created {formatDateTime(target.created_at)}</span>
+                    <span className="block text-xs text-ink-3">created {formatDateTime(target.created_at)}</span>
                   </span>
                 ) : (
-                  <span className="text-xs text-slate-500">no target yet</span>
+                  <span className="text-xs text-ink-3">no target yet</span>
                 )}
               </td>
               <td className="px-4 py-2">
@@ -188,7 +188,7 @@ export function BudgetForm({ app, org }: { app: App; org: string }) {
 
   return (
     <div>
-      <p className="mt-1 text-sm text-slate-500">
+      <p className="mt-1 text-sm text-ink-3">
         Warn-only cap on a release's total artifact size (values above the budget are reported, never blocked).
         {app.size_budget_bytes != null ? ` Current budget: ${formatBytes(app.size_budget_bytes)}.` : ' No budget set.'}
       </p>
@@ -249,12 +249,12 @@ function ChannelHistoryDrawer({ org, appSlug, channel, onClose }: { org: string;
       {history.data && history.data.length > 0 ? (
         <ul className="space-y-2 text-sm" data-testid="channel-history-list">
           {history.data.map((event) => (
-            <li key={event.id} data-testid="channel-history-event" className="flex items-start justify-between gap-3 rounded-md border border-slate-200 px-3 py-2">
+            <li key={event.id} data-testid="channel-history-event" className="flex items-start justify-between gap-3 rounded-md border border-edge px-3 py-2">
               <div>
                 <p>
                   <Badge value={event.event_type} /> <span className="font-mono text-xs">{event.release_version}</span>
                 </p>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-ink-3">
                   {event.actor_name || event.actor_email || 'Unknown actor'} · {formatDateTime(event.created_at)}
                 </p>
               </div>
@@ -306,8 +306,8 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
     <div className="space-y-6">
       {error ? <Alert>{error}</Alert> : null}
       <Card>
-        <h3 className="font-medium text-slate-900">Device key</h3>
-        <p className="mt-1 text-sm text-slate-500">
+        <h3 className="font-medium text-ink">Device key</h3>
+        <p className="mt-1 text-sm text-ink-3">
           Devices authenticate resolve/event calls with <code className="font-mono text-xs">X-FloTA-App-Key</code>. Rotating invalidates the old key.
         </p>
         {deviceKey ? (
@@ -317,16 +317,16 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
       </Card>
 
       <Card>
-        <h3 className="font-medium text-slate-900">Size budget</h3>
+        <h3 className="font-medium text-ink">Size budget</h3>
         {app.isPending ? <Spinner /> : app.data ? <BudgetForm key={app.data.size_budget_bytes ?? 'none'} app={app.data} org={org} /> : null}
       </Card>
 
       <Card>
-        <h3 className="font-medium text-slate-900">Channels</h3>
+        <h3 className="font-medium text-ink">Channels</h3>
         {channels.isPending || releases.isPending ? (
           <Spinner />
         ) : (channels.data ?? []).length === 0 ? (
-          <p className="text-sm text-slate-500">No channels — publishing creates the release's channel automatically.</p>
+          <p className="text-sm text-ink-3">No channels — publishing creates the release's channel automatically.</p>
         ) : (
           <div className="mt-2 space-y-3 text-sm">
             <Field label="Environment">
@@ -367,14 +367,14 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
 
       {historyChannel ? <ChannelHistoryDrawer org={org} appSlug={appSlug} channel={historyChannel} onClose={() => setHistoryChannel(null)} /> : null}
 
-      <Card className="border-red-200">
-        <h3 className="font-medium text-red-700">Danger zone</h3>
-        <p className="mt-1 text-sm text-slate-500">Deleting the app removes it and its releases. Published objects in RustFS are intentionally not cleaned.</p>
+      <Card className="border-danger-edge">
+        <h3 className="font-medium text-danger">Danger zone</h3>
+        <p className="mt-1 text-sm text-ink-3">Deleting the app removes it and its releases. Published objects in RustFS are intentionally not cleaned.</p>
         {!confirmDelete ? (
           <Button variant="danger" className="mt-2" onClick={() => setConfirmDelete(true)}>Delete app</Button>
         ) : (
           <div className="mt-2 flex items-center gap-2">
-            <span className="text-sm text-slate-600">Delete this app and all its releases?</span>
+            <span className="text-sm text-ink-2">Delete this app and all its releases?</span>
             <Button variant="secondary" onClick={() => setConfirmDelete(false)}>Cancel</Button>
             <Button variant="danger" onClick={() => deleteApp.mutate()} disabled={deleteApp.isPending}>Confirm delete</Button>
           </div>

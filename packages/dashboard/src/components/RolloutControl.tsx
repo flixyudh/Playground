@@ -43,7 +43,7 @@ export function RolloutControl({ org, appSlug, channel }: { org: string; appSlug
 
   return (
     <div className="mt-1" data-testid={`rollout-${channel.name}`}>
-      <p className="text-xs text-slate-500" data-testid={`rollout-state-${channel.name}`}>
+      <p className="text-xs text-ink-3" data-testid={`rollout-state-${channel.name}`}>
         {rolloutState(channel.rollout_percentage ?? 100)}
       </p>
       <div className="mt-1 flex items-center gap-2">
@@ -70,7 +70,7 @@ export function RolloutControl({ org, appSlug, channel }: { org: string; appSlug
           {setRollout.isPending ? 'Setting…' : 'Set rollout'}
         </Button>
       </div>
-      {error ? <p className="mt-1 text-xs text-red-600">{error}</p> : null}
+      {error ? <p className="mt-1 text-xs text-danger">{error}</p> : null}
     </div>
   );
 }
