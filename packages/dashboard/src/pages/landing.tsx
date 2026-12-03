@@ -74,7 +74,7 @@ export function LandingPage() {
             </Link>
             <Link
               to="/register"
-              className="rounded-md bg-accent px-3 py-1.5 font-medium text-white transition-colors hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="rounded-md bg-accent px-3 py-1.5 font-medium text-accent-contrast transition-colors hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               Register
             </Link>
@@ -106,7 +106,7 @@ export function LandingPage() {
             <div className="animate-fade-in motion-reduce:animate-none mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Link
                 to="/register"
-                className="inline-flex items-center gap-2 rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-accent-strong active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="inline-flex items-center gap-2 rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-accent-contrast transition-[background-color,transform] duration-150 hover:bg-accent-strong active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 Create an account <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>

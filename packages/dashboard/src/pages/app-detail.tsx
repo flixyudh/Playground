@@ -37,7 +37,7 @@ function EnvironmentSwitcher({ value, onChange }: { value: Environment | 'all'; 
           role="tab"
           aria-selected={value === env}
           onClick={() => onChange(env)}
-          className={`px-3 py-1 ${value === env ? 'bg-accent text-white' : 'text-ink-2 hover:bg-surface-2'}`}
+          className={`px-3 py-1 ${value === env ? 'bg-accent text-accent-contrast' : 'text-ink-2 hover:bg-surface-2'}`}
         >
           {env === 'all' ? 'All' : env}
         </button>
