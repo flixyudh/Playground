@@ -102,8 +102,8 @@ export function OnboardingChecklist({ org }: OnboardingChecklistProps) {
         <Package className="h-6 w-6" aria-hidden="true" />
       </div>
       <div className="flex max-w-md flex-col gap-1">
-        <h2 className="text-xl font-semibold leading-[28px] text-ink">No apps registered</h2>
-        <p className="text-pretty text-sm leading-[20px] text-ink-2">
+        <h2 className="text-headline-md text-ink">No apps registered</h2>
+        <p className="text-pretty text-body-md text-ink-2">
           Register your first host or mini app to begin publishing Module Federation bundles for your organization.
         </p>
       </div>
@@ -115,7 +115,7 @@ export function OnboardingChecklist({ org }: OnboardingChecklistProps) {
       </Link>
       <div className="w-full border-t border-edge pt-6 text-left">
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-sm font-semibold leading-[20px] text-ink">Onboarding checklist</h3>
+          <h3 className="text-title-md text-ink">Onboarding checklist</h3>
           <span className="text-sm text-ink-2" data-testid="onboarding-progress">
             {doneCount}/{steps.length} done
           </span>
@@ -133,12 +133,12 @@ export function OnboardingChecklist({ org }: OnboardingChecklistProps) {
               >
                 <span className="flex items-center gap-1.5">
                   {step.done ? <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" /> : null}
-                  <span className={`text-[11px] font-semibold leading-[14px] ${step.done ? 'text-success' : 'text-ink-2'}`}>
+                  <span className={`text-label-sm ${step.done ? 'text-success' : 'text-ink-2'}`}>
                     Step {i + 1}
                   </span>
                 </span>
-                <span className="text-sm font-semibold leading-[20px] text-ink">{step.label}</span>
-                <span className="text-[13px] leading-[18px] text-ink-2">{step.hint}</span>
+                <span className="text-title-md text-ink">{step.label}</span>
+                <span className="text-body-sm text-ink-2">{step.hint}</span>
               </Link>
             </li>
           ))}

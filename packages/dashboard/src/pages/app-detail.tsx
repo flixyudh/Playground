@@ -10,7 +10,7 @@ import { ENVIRONMENTS, promotedFromVersion } from '../lib/environments';
 import { buildLineage } from '../lib/lineage';
 import { formatBytes, formatDateTime } from '../lib/format';
 import { onEnvironmentChannel, priorReleaseOnChannel, budgetStatus, promoteTargets, sizeDelta, totalBytes } from '../lib/release-metrics';
-import { Alert, Badge, Button, EmptyState, Modal, PageHeader, Pill, Spinner } from '../components/ui';
+import { Alert, Badge, Button, EmptyState, Input, Modal, PageHeader, Pill, Select, Spinner } from '../components/ui';
 import { CopyButton } from '../components/CopyButton';
 import { toApiError } from '../api/client';
 import type { Channel, Release } from '../api/types';
@@ -282,11 +282,11 @@ function PromoteModal({
           <p className="text-sm text-ink-2">
             Promote <span className="font-mono">{release.version}</span> from <strong>{release.release_channel}</strong> to{' '}
             {targets.length === 1 ? <strong>{targets[0]}</strong> : (
-              <select aria-label="Target environment" value={to} onChange={(e) => setTo(e.target.value)} className="rounded border border-edge-strong px-2 py-1">
+              <Select aria-label="Target environment" value={to} onChange={(e) => setTo(e.target.value)} className="!w-auto">
                 {targets.map((t) => (
                   <option key={t} value={t}>{t}</option>
                 ))}
-              </select>
+              </Select>
             )}
             ? The target environment's current release is superseded; the same artifacts are served without re-upload.
           </p>
@@ -439,7 +439,7 @@ export function ReleaseDetailPage() {
         </Alert>
       ) : null}
       {provenance ? (
-        <p data-testid="detail-provenance" className="text-[13px] text-ink-2">Promoted from {provenance}</p>
+        <p data-testid="detail-provenance" className="text-body-sm text-ink-2">Promoted from {provenance}</p>
       ) : null}
       <LineageStrip releases={releases} release={release} />
 
@@ -455,7 +455,7 @@ export function ReleaseDetailPage() {
             value={
               manifestArtifact ? (
                 <span className="inline-flex items-center gap-2">
-                  <code data-testid="release-sha" className="break-all rounded-sm border border-edge bg-surface-2 px-2 py-1 font-mono text-[13px] text-ink-2">
+                  <code data-testid="release-sha" className="break-all rounded-sm border border-edge bg-surface-2 px-2 py-1 font-mono text-body-sm text-ink-2">
                     {manifestArtifact.sha256}
                   </code>
                   <CopyButton text={manifestArtifact.sha256} label="Copy integrity SHA-256" />
@@ -469,7 +469,7 @@ export function ReleaseDetailPage() {
             label="Bundle size"
             value={
               <span data-testid="release-size" className="inline-flex items-center gap-2">
-                <span className="font-mono text-[13px] tabular-nums">{formatBytes(currentBytes)}</span>
+                <span className="font-mono text-body-sm tabular-nums">{formatBytes(currentBytes)}</span>
                 {budget != null ? (
                   <Pill tone={overBudget ? 'danger' : 'positive'}>{overBudget ? 'over budget' : 'within budget'}</Pill>
                 ) : null}
@@ -494,10 +494,10 @@ export function ReleaseDetailPage() {
             {d.artifacts.map((a) => (
               <li key={a.id} data-testid="artifact-row" className="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="font-mono text-[13px] break-all text-ink">{a.s3_key.split('/').pop()}</span>
+                  <span className="font-mono text-body-sm break-all text-ink">{a.s3_key.split('/').pop()}</span>
                   <Badge value={a.kind} />
                 </div>
-                <div className="flex items-center gap-3 text-[13px] text-ink-2">
+                <div className="flex items-center gap-3 text-body-sm text-ink-2">
                   <span className="hidden font-mono sm:inline">{a.sha256.slice(0, 12)}…</span>
                   <span className="font-mono tabular-nums">{formatBytes(a.size_bytes)}</span>
                 </div>
@@ -611,36 +611,42 @@ function UploadWizard({ org, appSlug, onClose }: { org: string; appSlug: string;
         <div className="grid grid-cols-2 gap-3">
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-ink-2">Version</span>
-            <input value={version} onChange={(e) => setVersion(e.target.value)} placeholder="2026.12.02-1" className="w-full rounded-md border border-edge-strong px-3 py-1.5 text-sm" />
+            <Input value={version} onChange={(e) => setVersion(e.target.value)} placeholder="2026.12.02-1" />
           </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-ink-2">Channel</span>
-            <input value={channel} onChange={(e) => setChannel(e.target.value)} className="w-full rounded-md border border-edge-strong px-3 py-1.5 text-sm" />
+            <Input value={channel} onChange={(e) => setChannel(e.target.value)} />
           </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-ink-2">Platform</span>
-            <select value={platform} onChange={(e) => setPlatform(e.target.value as 'ios' | 'android')} className="w-full rounded-md border border-edge-strong px-3 py-1.5 text-sm">
+            <Select value={platform} onChange={(e) => setPlatform(e.target.value as 'ios' | 'android')}>
               <option value="ios">ios</option>
               <option value="android">android</option>
-            </select>
+            </Select>
           </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-ink-2">Runtime</span>
-            <select value={runtime} onChange={(e) => setRuntime(e.target.value as 'jsc' | 'hermes')} className="w-full rounded-md border border-edge-strong px-3 py-1.5 text-sm">
+            <Select value={runtime} onChange={(e) => setRuntime(e.target.value as 'jsc' | 'hermes')}>
               <option value="hermes">hermes</option>
               <option value="jsc">jsc</option>
-            </select>
+            </Select>
           </label>
         </div>
         <div className="space-y-2 text-sm">
-          {(['manifest', 'container', 'chunk'] as const).map((kind) => (
-            <div key={kind}>
-              <label className="flex items-center gap-2 rounded-md border border-dashed border-edge-strong px-3 py-2">
-                <input type="file" multiple onChange={(e) => addFile(kind, e.target.files)} disabled={busy} />
-                <span className="text-xs text-ink-3">{kind === 'manifest' ? 'mf-manifest.json (required)' : `${kind} files (optional)`}</span>
-              </label>
-            </div>
-          ))}
+          {(['manifest', 'container', 'chunk'] as const).map((kind) => {
+            const chosen = files.filter((f) => f.kind === kind).map((f) => f.file.name);
+            return (
+              <div key={kind}>
+                <label
+                  className={`flex cursor-pointer items-center justify-between gap-3 rounded-sm border border-dashed bg-surface-2 px-3 py-2 ${chosen.length > 0 ? 'border-accent' : 'border-edge-strong hover:border-accent-edge'}`}
+                >
+                  <span className="text-xs text-ink-2">{kind === 'manifest' ? 'mf-manifest.json (required)' : `${kind} files (optional)`}</span>
+                  <span className="truncate font-mono text-xs text-ink">{chosen.length > 0 ? chosen.join(', ') : 'Choose files…'}</span>
+                  <input type="file" multiple onChange={(e) => addFile(kind, e.target.files)} disabled={busy} className="sr-only" />
+                </label>
+              </div>
+            );
+          })}
         </div>
         {files.length > 0 ? (
           <ul className="text-xs text-ink-2">

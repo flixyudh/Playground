@@ -25,4 +25,8 @@ describe('html.template theme init', () => {
   it('defaults to system when nothing is stored', () => {
     expect(template).toContain(": 'system'");
   });
+
+  it('sets color-scheme inline so the pre-bundle frame never renders light chrome in dark mode', () => {
+    expect(template).toContain("style.colorScheme = dark ? 'dark' : ''");
+  });
 });

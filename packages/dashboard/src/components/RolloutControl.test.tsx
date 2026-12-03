@@ -1,8 +1,7 @@
-/** RolloutControl: cohort state rendering and the set-percentage mutation. */
+/** RolloutControl: the designed range slider, commit-on-release, and the pure helpers. */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RolloutControl, clampRollout, rolloutState } from './RolloutControl';
 import { appService } from '../api/services/apps';
@@ -37,6 +36,10 @@ function renderControl(rolloutPercentage: number) {
   );
 }
 
+function slider() {
+  return screen.getByRole('slider', { name: /staged rollout percentage — production/i });
+}
+
 describe('rolloutState (pure)', () => {
   it('names dark launch, partial, and full states', () => {
     expect(rolloutState(0)).toMatch(/dark launch/);
@@ -58,37 +61,47 @@ describe('clampRollout (pure)', () => {
 });
 
 describe('RolloutControl', () => {
-  it('shows the current percentage state and disables the button while unchanged', () => {
+  it('renders the designed range slider with the current value and a live mono readout', () => {
     renderControl(100);
+    const handle = slider();
+    expect(handle).toHaveAttribute('type', 'range');
+    expect(handle).toHaveAttribute('min', '0');
+    expect(handle).toHaveAttribute('max', '100');
+    expect(handle).toHaveAttribute('step', '1');
+    expect(handle).toHaveValue('100');
+    expect(screen.getByTestId('rollout-value-production')).toHaveTextContent('100%');
     expect(screen.getByTestId('rollout-state-production')).toHaveTextContent(/full/);
-    expect(screen.getByRole('button', { name: /set rollout/i })).toBeDisabled();
   });
 
-  it('sends the new percentage and refreshes channels on success', async () => {
-    const user = userEvent.setup();
+  it('updates the readout while dragging and commits only on release', async () => {
     vi.mocked(appService.updateChannelRollout).mockResolvedValue(channel(25));
     renderControl(100);
 
-    const input = screen.getByLabelText(/rollout percentage for production/i);
-    await user.clear(input);
-    await user.type(input, '25');
-    await user.click(screen.getByRole('button', { name: /set rollout/i }));
+    fireEvent.change(slider(), { target: { value: '25' } });
+    expect(screen.getByTestId('rollout-value-production')).toHaveTextContent('25%');
+    expect(appService.updateChannelRollout).not.toHaveBeenCalled();
 
+    fireEvent.keyUp(slider(), { key: 'ArrowRight' });
     await waitFor(() => {
       expect(appService.updateChannelRollout).toHaveBeenCalledWith('acme', 'checkout', 'production', 25);
     });
   });
 
-  it('blocks out-of-range input client-side without calling the API', async () => {
-    const user = userEvent.setup();
-    vi.mocked(appService.updateChannelRollout).mockResolvedValue(channel(150));
+  it('never calls the API when the value is unchanged at release', () => {
+    renderControl(100);
+    fireEvent.keyUp(slider(), { key: 'Enter' });
+    expect(appService.updateChannelRollout).not.toHaveBeenCalled();
+  });
+
+  it('surfaces mutation errors and keeps the slider usable afterwards', async () => {
+    vi.mocked(appService.updateChannelRollout).mockRejectedValueOnce(new Error('rollout window locked'));
     renderControl(100);
 
-    const input = screen.getByLabelText(/rollout percentage for production/i);
-    await user.clear(input);
-    await user.type(input, '150');
-    const button = screen.getByRole('button', { name: /set rollout/i });
-    expect(button).toBeDisabled();
-    expect(appService.updateChannelRollout).not.toHaveBeenCalled();
+    fireEvent.change(slider(), { target: { value: '25' } });
+    fireEvent.keyUp(slider(), { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(screen.getByText('rollout window locked')).toBeInTheDocument();
+    });
   });
 });
