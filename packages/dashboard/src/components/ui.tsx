@@ -2,13 +2,16 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAt
 import { Loader2, X } from 'lucide-react';
 
 const btnBase =
-  'inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex items-center justify-center gap-2 rounded-sm px-3 py-1.5 text-sm font-medium transition-[color,background-color,border-color,opacity,transform] duration-state-change active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-50';
 
 export function Button({ variant = 'primary', className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' }) {
   const variants = {
-    primary: 'bg-accent text-white hover:bg-accent-strong',
-    secondary: 'border border-edge-strong bg-surface text-ink-2 hover:bg-surface-2',
-    danger: 'bg-danger text-white hover:bg-danger-hover',
+    // On-fill ink rides the accent-contrast token (Stitch on-primary) — dark
+    // ink on green, never hardcoded white. Hover follows the design's
+    // opacity treatment on primary fills.
+    primary: 'bg-accent text-accent-contrast hover:opacity-90',
+    secondary: 'border border-edge bg-surface-2 text-ink hover:border-edge-strong',
+    danger: 'bg-danger text-accent-contrast hover:bg-danger-hover',
   } as const;
   return <button className={`${btnBase} ${variants[variant]} ${className}`} {...rest} />;
 }
@@ -16,7 +19,7 @@ export function Button({ variant = 'primary', className = '', ...rest }: ButtonH
 export function Input({ className = '', ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
-      className={`w-full rounded-md border border-edge-strong px-3 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent ${className}`}
+      className={`w-full rounded-sm border border-edge-strong px-3 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent ${className}`}
       {...rest}
     />
   );
@@ -24,7 +27,7 @@ export function Input({ className = '', ...rest }: InputHTMLAttributes<HTMLInput
 
 export function Select({ className = '', children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select className={`w-full rounded-md border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink focus:border-accent focus:outline-none ${className}`} {...rest}>
+    <select className={`w-full rounded-sm border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink focus:border-accent focus:outline-none ${className}`} {...rest}>
       {children}
     </select>
   );
@@ -41,9 +44,12 @@ export function Field({ label, error, children }: { label: string; error?: strin
 }
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-lg border border-edge bg-surface p-4 shadow-sm transition-colors duration-150 hover:border-accent-edge motion-reduce:transition-none ${className}`}>{children}</div>;
+  return <div className={`rounded-md border border-edge bg-surface p-4 shadow-sm transition-colors duration-state-change hover:border-accent-edge motion-reduce:transition-none ${className}`}>{children}</div>;
 }
 
+// Status pills render the design's two flavors — positive (accent-soft fill +
+// success text) or neutral (surface-2 fill + tone text) — through the
+// semantic badge-* tokens, which collapse the old per-status palettes.
 const statusTone: Record<string, string> = {
   draft: 'bg-badge-draft text-badge-draft-text',
   published: 'bg-badge-published text-badge-published-text',
@@ -58,6 +64,83 @@ const statusTone: Record<string, string> = {
 
 export function Badge({ value, className = '' }: { value: string; className?: string }) {
   return <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${statusTone[value] ?? 'bg-badge-superseded text-badge-superseded-text'} ${className}`}>{value.replace('_', ' ')}</span>;
+}
+
+export type PillTone = 'positive' | 'neutral' | 'danger' | 'secondary';
+
+// Design pill flavors: positive is the accent-soft/success pair; the rest are
+// the neutral surface-2 fill with a tone-colored text.
+export function pillClasses(tone: PillTone): string {
+  const tones: Record<PillTone, string> = {
+    positive: 'bg-accent-soft text-success',
+    neutral: 'border border-edge bg-surface-2 text-ink-2',
+    danger: 'border border-edge bg-surface-2 text-danger',
+    secondary: 'border border-edge bg-surface-2 text-secondary',
+  };
+  return tones[tone];
+}
+
+export function Pill({ tone = 'neutral', children, className = '' }: { tone?: PillTone; children: ReactNode; className?: string }) {
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${pillClasses(tone)} ${className}`}>{children}</span>;
+}
+
+export function ToggleSwitch({ checked, onCheckedChange, label, disabled = false }: { checked: boolean; onCheckedChange: (next: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onCheckedChange(!checked)}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${checked ? 'bg-accent' : 'bg-edge-strong'}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`inline-block h-5 w-5 transform rounded-full bg-page shadow transition-transform duration-state-change motion-reduce:transition-none ${checked ? 'translate-x-[22px]' : 'translate-x-0.5'}`}
+      />
+    </button>
+  );
+}
+
+export function SettingsRow({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-6 border-b border-edge py-4 last:border-b-0">
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-ink">{title}</p>
+        {description ? <p className="mt-0.5 text-[13px] leading-[18px] text-ink-2">{description}</p> : null}
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  );
+}
+
+export interface FilterChipOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+export function FilterChipGroup<T extends string>({ options, value, onChange, groupLabel }: { options: FilterChipOption<T>[]; value: T; onChange: (next: T) => void; groupLabel: string }) {
+  return (
+    <div role="group" aria-label={groupLabel} className="flex flex-wrap items-center gap-2">
+      {options.map((option) => {
+        const active = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(option.value)}
+            className={`rounded-full px-3 py-1 text-[14px] font-medium transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none ${
+              active ? 'bg-accent-soft text-success' : 'border border-edge bg-surface-2 text-ink-2 hover:text-ink'
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 export function Spinner({ label = 'Loading' }: { label?: string }) {
@@ -80,7 +163,7 @@ export function Alert({ tone = 'error', children, testId }: { tone?: 'error' | '
 
 export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-edge-strong p-10 text-center">
+    <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-edge-strong p-10 text-center">
       <p className="font-medium text-ink-2">{title}</p>
       {hint ? <p className="max-w-md text-sm text-ink-3">{hint}</p> : null}
       {action}
@@ -91,7 +174,7 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center animate-fade-in bg-scrim p-4 motion-reduce:animate-none" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-full max-w-lg origin-top animate-menu-in rounded-lg bg-surface p-6 shadow-lg motion-reduce:animate-none">
+      <div className="w-full max-w-lg origin-top animate-menu-in rounded-md bg-surface p-6 shadow-lg motion-reduce:animate-none">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-ink">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close dialog" className="rounded p-1 text-ink-3 hover:bg-surface-2">

@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppShell, buildBreadcrumbs } from './AppShell';
+import { AppShell, buildBreadcrumbs, filterApps, initialsOf } from './AppShell';
 import { authService } from '../api/services/auth';
 import { orgService } from '../api/services/orgs';
 import { appService } from '../api/services/apps';
@@ -295,5 +295,49 @@ describe('AppShell motion', () => {
     renderShell({ route: '/' });
     await userEvent.click(await screen.findByRole('button', { name: 'User menu' }));
     expect(screen.getByTestId('user-menu-panel')).toHaveClass('animate-menu-in', 'motion-reduce:animate-none');
+  });
+});
+
+describe('AppShell search shell', () => {
+  it('filters the sidebar app shortcuts client-side as the query changes', async () => {
+    renderShell({ route: '/acme/overview' });
+    const checkout = await screen.findByRole('link', { name: 'Checkout' });
+    expect(checkout).toHaveAttribute('href', '/acme/apps/checkout');
+
+    await userEvent.type(screen.getByTestId('global-search'), 'checkout');
+    // Matching query keeps the app link; the query narrows only the shortcuts.
+    expect(screen.getByRole('link', { name: 'Checkout' })).toBeVisible();
+
+    await userEvent.clear(screen.getByTestId('global-search'));
+    await userEvent.type(screen.getByTestId('global-search'), 'nomatch');
+    expect(screen.queryByRole('link', { name: 'Checkout' })).toBeNull();
+  });
+});
+
+describe('filterApps', () => {
+  it('matches name or slug case-insensitively and passes through empty queries', () => {
+    const apps = [app('checkout', 'Checkout'), app('profile', 'Profile')];
+    expect(filterApps(apps, '')).toEqual(apps);
+    expect(filterApps(apps, '  ')).toEqual(apps);
+    expect(filterApps(apps, 'CHEC')).toEqual([apps[0]]);
+    expect(filterApps(apps, 'prof')).toEqual([apps[1]]);
+    expect(filterApps(apps, 'nope')).toEqual([]);
+  });
+});
+
+describe('initialsOf', () => {
+  it('derives at-most-two leading initials from the email local part', () => {
+    expect(initialsOf('dev@flota.test')).toBe('DE');
+    expect(initialsOf('acme.corp@flota.test')).toBe('AC');
+    expect(initialsOf('a@flota.test')).toBe('A');
+    expect(initialsOf('@flota.test')).toBe('?');
+  });
+});
+
+describe('AppShell account footer', () => {
+  it('shows the signed-in account in the sidebar footer', async () => {
+    renderShell({ route: '/acme/overview' });
+    expect(await screen.findByText('Signed in')).toBeVisible();
+    expect(screen.getAllByText('dev@flota.test').length).toBeGreaterThan(0);
   });
 });

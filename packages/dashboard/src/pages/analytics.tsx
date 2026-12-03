@@ -52,7 +52,7 @@ export function AnalyticsPanel({ org, appSlug, env = 'all' }: { org: string; app
               role="tab"
               aria-selected={metric === m}
               onClick={() => setMetric(m)}
-              className={`px-3 py-1 ${metric === m ? 'bg-accent text-white' : 'text-ink-2 hover:bg-surface-2'}`}
+              className={`px-3 py-1 ${metric === m ? 'bg-accent text-accent-contrast' : 'text-ink-2 hover:bg-surface-2'}`}
             >
               {METRIC_LABELS[m]}
             </button>
