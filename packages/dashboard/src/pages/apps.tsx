@@ -1,98 +1,173 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2, Plus } from 'lucide-react';
 import { appService, type CreateAppInput } from '../api/services/apps';
+import { releaseService } from '../api/services/releases';
 import { useParamsSlug } from './org';
-import { Alert, Button, Card, EmptyState, Field, Input, Modal, Select, Spinner } from '../components/ui';
+import { latestServableVersion } from '../lib/release-metrics';
+import { initialsOf } from '../components/AppShell';
+import { Alert, Avatar, avatarTone, Button, DesignTable, EmptyState, Field, Input, PageHeader, Pill, Select, Spinner, Td } from '../components/ui';
 import { toApiError } from '../api/client';
+import type { App, Release } from '../api/types';
 
 export function AppsListPage() {
   const org = useParamsSlug();
-  const [creating, setCreating] = useState(false);
-
   const apps = useQuery({ queryKey: ['apps', org], queryFn: () => appService.list(org) });
+  const list = apps.data ?? [];
+
+  // Latest Version derives client-side from each app's releases (the apps
+  // table has no version column server-side). Per-app queries reuse the
+  // ['releases', org, slug] cache the app detail page fills.
+  const releaseQueries = useQueries({
+    queries: list.map((app) => ({
+      queryKey: ['releases', org, app.slug],
+      queryFn: () => releaseService.list(org, app.slug),
+    })),
+  });
+
+  if (apps.isPending) return <Spinner />;
+  if (apps.isError) return <Alert>{toApiError(apps.error).message}</Alert>;
 
   return (
     <div className="space-y-6">
-      <header className="flex items-center justify-between">
-        <Button onClick={() => setCreating(true)}>Register app</Button>
-      </header>
-      {apps.isPending ? (
-        <Spinner />
-      ) : apps.isError ? (
-        <Alert>{toApiError(apps.error).message}</Alert>
-      ) : (apps.data ?? []).length === 0 ? (
+      <PageHeader
+        title="Apps"
+        subtitle="Manage host containers and federated mini app remotes."
+        action={
+          <Link
+            to={`/${org}/apps/new`}
+            className="inline-flex items-center gap-2 rounded-sm bg-accent px-3 py-1.5 text-sm font-medium text-accent-contrast transition-opacity duration-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" /> Register app
+          </Link>
+        }
+      />
+      {list.length === 0 ? (
         <EmptyState
           title="No apps registered"
           hint="Register a host (consumer) or mini (federated remote) app to start uploading releases."
-          action={<Button onClick={() => setCreating(true)}>Register app</Button>}
+          action={
+            <Link to={`/${org}/apps/new`}>
+              <Button>Register app</Button>
+            </Link>
+          }
         />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {(apps.data ?? []).map((app) => (
-            <Link key={app.id} to={`/${org}/apps/${app.slug}`}>
-              <Card className="h-full transition-colors hover:border-accent-edge">
-                <div className="flex items-center justify-between">
-                  <p className="font-medium text-ink">{app.name}</p>
-                  <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-ink-2">{app.kind}</span>
-                </div>
-                <p className="mt-1 text-xs text-ink-3">{app.bundle_id || app.slug} · min host {app.min_host_version}</p>
-              </Card>
-            </Link>
-          ))}
-        </div>
+        <DesignTable headers={['App name', 'Type', 'Latest version']} ariaLabel="Apps">
+          {list.map((app, i) => {
+            const releases = releaseQueries[i]?.data as Release[] | undefined;
+            return (
+              <tr key={app.id} data-testid="app-row" className="transition-colors duration-state-change hover:bg-surface-2 motion-reduce:transition-none">
+                <Td>
+                  <Link to={`/${org}/apps/${app.slug}`} className="flex items-center gap-2">
+                    <Avatar initials={initialsOf(app.bundle_id || app.slug)} tone={avatarTone(i)} shape="square" />
+                    <span className="text-sm font-semibold leading-[20px] text-ink">{app.name}</span>
+                  </Link>
+                </Td>
+                <Td>
+                  <Pill tone={app.kind === 'host' ? 'positive' : 'neutral'}>{app.kind === 'host' ? 'Host app' : 'Mini app'}</Pill>
+                </Td>
+                <Td className="font-mono text-[13px] font-medium leading-[18px] tabular-nums text-ink">
+                  {releaseQueries[i]?.isPending ? (
+                    <span className="text-ink-3">…</span>
+                  ) : (
+                    <span data-testid="latest-version">{latestServableVersion(releases ?? []) ? `v${latestServableVersion(releases ?? [])}` : '—'}</span>
+                  )}
+                </Td>
+              </tr>
+            );
+          })}
+        </DesignTable>
       )}
-      {creating ? <CreateAppModal org={org} onClose={() => setCreating(false)} /> : null}
     </div>
   );
 }
 
-function CreateAppModal({ org, onClose }: { org: string; onClose: () => void }) {
+const REGISTER_SUCCESS_REDIRECT_MS = 1200;
+
+// Register App (register-app design): a dedicated centered page instead of a
+// modal. Keeps the real fields the design omits (bundle ID, min host
+// version); the design's platform checkboxes and repository URL are descoped
+// — apps have no such fields.
+export function RegisterAppPage() {
+  const org = useParamsSlug();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [form, setForm] = useState<CreateAppInput>({ name: '', kind: 'mini' });
   const [error, setError] = useState<string | null>(null);
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const [created, setCreated] = useState<App | null>(null);
+  const redirectTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimer.current !== null) window.clearTimeout(redirectTimer.current);
+    };
+  }, []);
 
   const create = useMutation({
     mutationFn: () => appService.create(org, form),
     onSuccess: (app) => {
       queryClient.invalidateQueries({ queryKey: ['apps', org] });
-      navigate(`/${org}/apps/${app.slug}`);
+      setCreated(app);
+      // Success banner first (the design's confirmation), then the redirect
+      // the modal flow performed immediately.
+      redirectTimer.current = window.setTimeout(() => navigate(`/${org}/apps/${app.slug}`), REGISTER_SUCCESS_REDIRECT_MS);
     },
     onError: (err) => setError(toApiError(err).message),
   });
 
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!form.name.trim()) {
+      setError('Name is required.');
+      return;
+    }
+    create.mutate();
+  };
+
   return (
-    <Modal title="Register app" onClose={onClose}>
-      <form
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!form.name.trim()) {
-            setError('Name is required.');
-            return;
-          }
-          create.mutate();
-        }}
-      >
-        {error ? <Alert>{error}</Alert> : null}
-        <Field label="Name">
-          <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        </Field>
-        <Field label="Kind">
-          <Select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as CreateAppInput['kind'] })}>
-            <option value="mini">mini — federated remote</option>
-            <option value="host">host — consumes minis</option>
-          </Select>
-        </Field>
-        <Field label="Bundle ID (optional)">
-          <Input value={form.bundle_id ?? ''} onChange={(e) => setForm({ ...form, bundle_id: e.target.value })} placeholder="com.acme.checkout" />
-        </Field>
-        <Field label="Min host version (optional)">
-          <Input value={form.min_host_version ?? ''} onChange={(e) => setForm({ ...form, min_host_version: e.target.value })} placeholder="0.0.0" />
-        </Field>
-        <Button type="submit" className="w-full" disabled={create.isPending}>{create.isPending ? 'Registering…' : 'Register'}</Button>
-      </form>
-    </Modal>
+    <div className="mx-auto flex w-full max-w-3xl flex-col">
+      <section className="flex flex-col gap-6 rounded-md border border-edge bg-surface p-8">
+        <div className="flex flex-col gap-1 border-b border-edge pb-4">
+          <h2 className="text-xl font-semibold leading-[28px] text-ink">Register a new app</h2>
+          <p className="text-[13px] leading-[18px] text-ink-2">Configure a host container or federated mini app remote.</p>
+        </div>
+        {created ? (
+          <Alert tone="success" testId="register-success">
+            <span className="inline-flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              App registered — ready to publish your first release. Opening {created.name}…
+            </span>
+          </Alert>
+        ) : (
+          <form className="flex flex-col gap-6" onSubmit={submit}>
+            {error ? <Alert>{error}</Alert> : null}
+            <Field label="App name">
+              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="CheckoutMini" />
+              <span className="mt-1 block text-[13px] leading-[18px] text-ink-2">Must be unique within your organization</span>
+            </Field>
+            <Field label="App type">
+              <Select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as CreateAppInput['kind'] })} aria-label="App type">
+                <option value="mini">Mini app remote</option>
+                <option value="host">Host container</option>
+              </Select>
+              <span className="mt-1 block text-[13px] leading-[18px] text-ink-2">Whether this app acts as the host or a federated remote</span>
+            </Field>
+            <Field label="Bundle ID (optional)">
+              <Input value={form.bundle_id ?? ''} onChange={(e) => setForm({ ...form, bundle_id: e.target.value })} placeholder="com.acme.checkout" />
+            </Field>
+            <Field label="Min host version (optional)">
+              <Input value={form.min_host_version ?? ''} onChange={(e) => setForm({ ...form, min_host_version: e.target.value })} placeholder="0.0.0" />
+            </Field>
+            <div className="flex items-center justify-end gap-2 border-t border-edge pt-4">
+              <Button variant="secondary" onClick={() => navigate(`/${org}/apps`)}>Cancel</Button>
+              <Button type="submit" disabled={create.isPending}>{create.isPending ? 'Registering…' : 'Register app'}</Button>
+            </div>
+          </form>
+        )}
+      </section>
+    </div>
   );
 }

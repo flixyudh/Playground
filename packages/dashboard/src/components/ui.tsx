@@ -1,10 +1,11 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
 import { Loader2, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 
 const btnBase =
   'inline-flex items-center justify-center gap-2 rounded-sm px-3 py-1.5 text-sm font-medium transition-[color,background-color,border-color,opacity,transform] duration-state-change active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-50';
 
-export function Button({ variant = 'primary', className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' }) {
+export function Button({ variant = 'primary', className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' | 'danger-outline' }) {
   const variants = {
     // On-fill ink rides the accent-contrast token (Stitch on-primary) — dark
     // ink on green, never hardcoded white. Hover follows the design's
@@ -12,6 +13,8 @@ export function Button({ variant = 'primary', className = '', ...rest }: ButtonH
     primary: 'bg-accent text-accent-contrast hover:opacity-90',
     secondary: 'border border-edge bg-surface-2 text-ink hover:border-edge-strong',
     danger: 'bg-danger text-accent-contrast hover:bg-danger-hover',
+    // The design's destructive-outline treatment (release header Rollback).
+    'danger-outline': 'border border-edge bg-surface-2 text-danger hover:border-danger',
   } as const;
   return <button className={`${btnBase} ${variants[variant]} ${className}`} {...rest} />;
 }
@@ -184,5 +187,88 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         {children}
       </div>
     </div>
+  );
+}
+
+// Design avatar tones cycle accent-soft/success → secondary → tertiary, the
+// three-tint pattern the designs use to distinguish rows (apps.html,
+// members.html). Index-based so each row keeps its tone without state.
+export type AvatarTone = 'accent' | 'secondary' | 'tertiary';
+
+export function avatarTone(index: number): AvatarTone {
+  const cycle: AvatarTone[] = ['accent', 'secondary', 'tertiary'];
+  return cycle[index % cycle.length]!;
+}
+
+const avatarToneClasses: Record<AvatarTone, string> = {
+  accent: 'bg-accent-soft text-success',
+  secondary: 'border border-edge bg-surface-2 text-secondary',
+  tertiary: 'border border-edge bg-surface-2 text-tertiary',
+};
+
+// Initials tile (design 8x8): `square` matches the app table, `round` the
+// member table.
+export function Avatar({ initials, tone = 'accent', shape = 'round', className = '' }: { initials: string; tone?: AvatarTone; shape?: 'square' | 'round'; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex h-8 w-8 shrink-0 items-center justify-center text-xs font-semibold ${shape === 'round' ? 'rounded-full' : 'rounded-sm'} ${avatarToneClasses[tone]} ${className}`}
+    >
+      {initials}
+    </span>
+  );
+}
+
+// The designs' standard data table: surface card, surface-2 head with
+// label-md ink-2 headers, divide-y body rows. Columns ride `children`.
+export function DesignTable({ headers, children, ariaLabel }: { headers: ReactNode[]; children: ReactNode; ariaLabel?: string }) {
+  return (
+    <section aria-label={ariaLabel} className="overflow-hidden rounded-md border border-edge bg-surface">
+      <table className="w-full border-collapse text-left">
+        <thead className="border-b border-edge bg-surface-2">
+          <tr>
+            {headers.map((header, i) => (
+              <th key={i} scope="col" className="px-6 py-2 text-xs font-medium leading-[16px] text-ink-2">
+                {header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-edge">{children}</tbody>
+      </table>
+    </section>
+  );
+}
+
+export function Td({ className = '', children }: { className?: string; children: ReactNode }) {
+  return <td className={`px-6 py-4 ${className}`}>{children}</td>;
+}
+
+// Design page header: headline-lg title (the topbar breadcrumb keeps the h1),
+// body-md subtitle, trailing action.
+export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-2xl font-bold leading-[32px] text-ink">{title}</h2>
+        {subtitle ? <p className="text-sm leading-[20px] text-ink-2">{subtitle}</p> : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+// Design elevated stat tile (overview.html): label + trailing icon on top,
+// headline-lg tabular value, optional footnote below.
+export function StatTile({ label, value, icon: Icon, note, iconClassName = 'text-accent' }: { label: string; value: ReactNode; icon: LucideIcon; note?: ReactNode; iconClassName?: string }) {
+  return (
+    <article className="flex h-full flex-col gap-1 rounded-md border border-edge bg-surface p-6">
+      <header className="flex items-center justify-between">
+        <span className="text-sm font-semibold leading-[20px] text-ink-2">{label}</span>
+        <Icon className={`h-5 w-5 ${iconClassName}`} aria-hidden="true" />
+      </header>
+      <div className="mt-1 text-2xl font-bold leading-[32px] tabular-nums text-ink">{value}</div>
+      {note ? <p className="text-[13px] leading-[18px] text-ink-2">{note}</p> : null}
+    </article>
   );
 }
