@@ -62,13 +62,13 @@ export function AppsListPage() {
                 <Td>
                   <Link to={`/${org}/apps/${app.slug}`} className="flex items-center gap-2">
                     <Avatar initials={initialsOf(app.bundle_id || app.slug)} tone={avatarTone(i)} shape="square" />
-                    <span className="title-md text-ink">{app.name}</span>
+                    <span className="text-title-md text-ink">{app.name}</span>
                   </Link>
                 </Td>
                 <Td>
                   <Pill tone={app.kind === 'host' ? 'positive' : 'neutral'}>{app.kind === 'host' ? 'Host app' : 'Mini app'}</Pill>
                 </Td>
-                <Td className="font-mono mono-md tabular-nums text-ink">
+                <Td className="font-mono text-mono-md tabular-nums text-ink">
                   {releaseQueries[i]?.isPending ? (
                     <span className="text-ink-3">…</span>
                   ) : (
@@ -131,8 +131,8 @@ export function RegisterAppPage() {
     <div className="mx-auto flex w-full max-w-3xl flex-col">
       <section className="flex flex-col gap-6 rounded-md border border-edge bg-surface p-8">
         <div className="flex flex-col gap-1 border-b border-edge pb-4">
-          <h2 className="headline-md text-ink">Register a new app</h2>
-          <p className="body-sm text-ink-2">Configure a host container or federated mini app remote.</p>
+          <h2 className="text-headline-md text-ink">Register a new app</h2>
+          <p className="text-body-sm text-ink-2">Configure a host container or federated mini app remote.</p>
         </div>
         {created ? (
           <Alert tone="success" testId="register-success">
@@ -146,14 +146,14 @@ export function RegisterAppPage() {
             {error ? <Alert>{error}</Alert> : null}
             <Field label="App name">
               <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="CheckoutMini" />
-              <span className="mt-1 block body-sm text-ink-2">Must be unique within your organization</span>
+              <span className="mt-1 block text-body-sm text-ink-2">Must be unique within your organization</span>
             </Field>
             <Field label="App type">
               <Select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as CreateAppInput['kind'] })} aria-label="App type">
                 <option value="mini">Mini app remote</option>
                 <option value="host">Host container</option>
               </Select>
-              <span className="mt-1 block body-sm text-ink-2">Whether this app acts as the host or a federated remote</span>
+              <span className="mt-1 block text-body-sm text-ink-2">Whether this app acts as the host or a federated remote</span>
             </Field>
             <Field label="Bundle ID (optional)">
               <Input value={form.bundle_id ?? ''} onChange={(e) => setForm({ ...form, bundle_id: e.target.value })} placeholder="com.flota.checkout" />

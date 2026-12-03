@@ -25,7 +25,7 @@ function SessionsCard() {
   return (
     <Card>
       <h3 className="text-base font-semibold text-ink">Sessions</h3>
-      <p className="mt-1 body-sm text-ink-2">Browsers currently signed in to your account. Revoking one signs it out.</p>
+      <p className="mt-1 text-body-sm text-ink-2">Browsers currently signed in to your account. Revoking one signs it out.</p>
       <div className="mt-2">
         {error ? <Alert>{error}</Alert> : null}
         {sessions.isPending ? <Spinner /> : null}

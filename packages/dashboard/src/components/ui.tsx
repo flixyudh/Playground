@@ -111,7 +111,7 @@ export function SettingsRow({ title, description, children }: { title: string; d
     <div className="flex items-center justify-between gap-6 border-b border-edge py-4 last:border-b-0">
       <div className="min-w-0">
         <p className="text-sm font-semibold text-ink">{title}</p>
-        {description ? <p className="mt-0.5 body-sm text-ink-2">{description}</p> : null}
+        {description ? <p className="mt-0.5 text-body-sm text-ink-2">{description}</p> : null}
       </div>
       <div className="shrink-0">{children}</div>
     </div>
@@ -134,7 +134,7 @@ export function FilterChipGroup<T extends string>({ options, value, onChange, gr
             type="button"
             aria-pressed={active}
             onClick={() => onChange(option.value)}
-            className={`rounded-full px-3 py-1 label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none ${
+            className={`rounded-full px-3 py-1 text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none ${
               active ? 'bg-accent-soft text-success' : 'border border-edge bg-surface-2 text-ink-2 hover:text-ink'
             }`}
           >
@@ -220,7 +220,7 @@ export function Avatar({ initials, tone = 'accent', shape = 'round', className =
 }
 
 // The designs' standard data table: surface card, surface-2 head with
-// label-md ink-2 headers, divide-y body rows. Columns ride `children`.
+// text-label-md ink-2 headers, divide-y body rows. Columns ride `children`.
 export function DesignTable({ headers, children, ariaLabel }: { headers: ReactNode[]; children: ReactNode; ariaLabel?: string }) {
   return (
     <section aria-label={ariaLabel} className="overflow-hidden rounded-md border border-edge bg-surface">
@@ -228,7 +228,7 @@ export function DesignTable({ headers, children, ariaLabel }: { headers: ReactNo
         <thead className="border-b border-edge bg-surface-2">
           <tr>
             {headers.map((header, i) => (
-              <th key={i} scope="col" className="px-6 py-2 label-md text-ink-2">
+              <th key={i} scope="col" className="px-6 py-2 text-label-md text-ink-2">
                 {header}
               </th>
             ))}
@@ -244,14 +244,14 @@ export function Td({ className = '', children }: { className?: string; children:
   return <td className={`px-6 py-4 ${className}`}>{children}</td>;
 }
 
-// Design page header: headline-lg title (the topbar breadcrumb keeps the h1),
-// body-md subtitle, trailing action.
+// Design page header: text-headline-lg title (the topbar breadcrumb keeps the h1),
+// text-body-md subtitle, trailing action.
 export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex flex-col gap-1">
-        <h2 className="headline-lg text-ink">{title}</h2>
-        {subtitle ? <p className="body-md text-ink-2">{subtitle}</p> : null}
+        <h2 className="text-headline-lg text-ink">{title}</h2>
+        {subtitle ? <p className="text-body-md text-ink-2">{subtitle}</p> : null}
       </div>
       {action}
     </div>
@@ -259,16 +259,16 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
 }
 
 // Design elevated stat tile (overview.html): label + trailing icon on top,
-// headline-lg tabular value, optional footnote below.
+// text-headline-lg tabular value, optional footnote below.
 export function StatTile({ label, value, icon: Icon, note, iconClassName = 'text-accent' }: { label: string; value: ReactNode; icon: LucideIcon; note?: ReactNode; iconClassName?: string }) {
   return (
     <article className="flex h-full flex-col gap-1 rounded-md border border-edge bg-surface p-6">
       <header className="flex items-center justify-between">
-        <span className="title-md text-ink-2">{label}</span>
+        <span className="text-title-md text-ink-2">{label}</span>
         <Icon className={`h-5 w-5 ${iconClassName}`} aria-hidden="true" />
       </header>
-      <div className="mt-1 headline-lg tabular-nums text-ink">{value}</div>
-      {note ? <p className="body-sm text-ink-2">{note}</p> : null}
+      <div className="mt-1 text-headline-lg tabular-nums text-ink">{value}</div>
+      {note ? <p className="text-body-sm text-ink-2">{note}</p> : null}
     </article>
   );
 }

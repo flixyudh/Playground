@@ -69,8 +69,8 @@ function OrgSummaries({ orgs }: { orgs: string[] }) {
               <div className="flex items-center gap-2">
                 <Avatar initials={initialsOf(app.bundle_id || app.slug)} tone={avatarTone(i)} shape="square" />
                 <div className="min-w-0">
-                  <p className="title-md text-ink">{app.name}</p>
-                  <p className="body-sm text-ink-2">{app.kind} · {app.slug}</p>
+                  <p className="text-title-md text-ink">{app.name}</p>
+                  <p className="text-body-sm text-ink-2">{app.kind} · {app.slug}</p>
                 </div>
               </div>
             </Card>
@@ -171,10 +171,10 @@ export function OrgOverview() {
                   <Avatar initials={initialsOf(app.bundle_id || app.slug)} tone={avatarTone(i)} shape="square" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="title-md text-ink">{app.name}</p>
+                      <p className="text-title-md text-ink">{app.name}</p>
                       <Pill tone="neutral">{app.kind}</Pill>
                     </div>
-                    <p className="mt-1 body-sm text-ink-2">{app.bundle_id || app.slug} · min host {app.min_host_version}</p>
+                    <p className="mt-1 text-body-sm text-ink-2">{app.bundle_id || app.slug} · min host {app.min_host_version}</p>
                   </div>
                 </div>
               </Card>
@@ -249,8 +249,8 @@ export function MembersPage() {
               <div className="flex items-center gap-2">
                 <Avatar initials={initialsOf(m.email)} tone={avatarTone(i)} />
                 <div className="flex min-w-0 flex-col">
-                  <span className="title-md text-ink">{m.name}</span>
-                  <span className="body-sm text-ink-2">{m.email}</span>
+                  <span className="text-title-md text-ink">{m.name}</span>
+                  <span className="text-body-sm text-ink-2">{m.email}</span>
                 </div>
               </div>
             </Td>
@@ -283,7 +283,7 @@ export function MembersPage() {
 function InvitationList({ invitations }: { invitations: { id: string; email: string; role: string; expires_at: string }[] }) {
   return (
     <section className="space-y-2">
-      <h2 className="title-lg text-ink">Pending invitations</h2>
+      <h2 className="text-title-lg text-ink">Pending invitations</h2>
       {invitations.length === 0 ? (
         <p className="text-sm text-ink-3">No pending invitations.</p>
       ) : (
