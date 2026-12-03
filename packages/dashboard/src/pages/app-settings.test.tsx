@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -189,10 +189,9 @@ describe('AppSettingsPanel channels table', () => {
 
     renderPanel();
     await screen.findByTestId('channels-table');
-    const input = screen.getByLabelText('Rollout percentage for production');
-    await userEvent.clear(input);
-    await userEvent.type(input, '75');
-    await userEvent.click(screen.getByRole('button', { name: 'Set rollout' }));
+    const slider = screen.getByRole('slider', { name: 'Staged rollout percentage — production' });
+    fireEvent.change(slider, { target: { value: '75' } });
+    fireEvent.keyUp(slider, { key: 'Enter' });
 
     await waitFor(() => expect(appService.updateChannelRollout).toHaveBeenCalledWith('acme', 'checkout', 'production', 75));
   });

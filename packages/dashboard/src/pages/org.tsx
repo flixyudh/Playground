@@ -69,8 +69,8 @@ function OrgSummaries({ orgs }: { orgs: string[] }) {
               <div className="flex items-center gap-2">
                 <Avatar initials={initialsOf(app.bundle_id || app.slug)} tone={avatarTone(i)} shape="square" />
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold leading-[20px] text-ink">{app.name}</p>
-                  <p className="text-[13px] leading-[18px] text-ink-2">{app.kind} · {app.slug}</p>
+                  <p className="title-md text-ink">{app.name}</p>
+                  <p className="body-sm text-ink-2">{app.kind} · {app.slug}</p>
                 </div>
               </div>
             </Card>
@@ -123,7 +123,7 @@ export function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; on
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field label="Slug (optional — derived from the name)">
-          <Input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="acme" />
+          <Input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="flota-demo" />
         </Field>
         <Button type="submit" className="w-full" disabled={create.isPending}>{create.isPending ? 'Creating…' : 'Create'}</Button>
       </form>
@@ -171,10 +171,10 @@ export function OrgOverview() {
                   <Avatar initials={initialsOf(app.bundle_id || app.slug)} tone={avatarTone(i)} shape="square" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-semibold leading-[20px] text-ink">{app.name}</p>
+                      <p className="title-md text-ink">{app.name}</p>
                       <Pill tone="neutral">{app.kind}</Pill>
                     </div>
-                    <p className="mt-1 text-[13px] leading-[18px] text-ink-2">{app.bundle_id || app.slug} · min host {app.min_host_version}</p>
+                    <p className="mt-1 body-sm text-ink-2">{app.bundle_id || app.slug} · min host {app.min_host_version}</p>
                   </div>
                 </div>
               </Card>
@@ -249,8 +249,8 @@ export function MembersPage() {
               <div className="flex items-center gap-2">
                 <Avatar initials={initialsOf(m.email)} tone={avatarTone(i)} />
                 <div className="flex min-w-0 flex-col">
-                  <span className="text-sm font-semibold leading-[20px] text-ink">{m.name}</span>
-                  <span className="text-[13px] leading-[18px] text-ink-2">{m.email}</span>
+                  <span className="title-md text-ink">{m.name}</span>
+                  <span className="body-sm text-ink-2">{m.email}</span>
                 </div>
               </div>
             </Td>
@@ -283,7 +283,7 @@ export function MembersPage() {
 function InvitationList({ invitations }: { invitations: { id: string; email: string; role: string; expires_at: string }[] }) {
   return (
     <section className="space-y-2">
-      <h2 className="text-base font-semibold leading-[24px] text-ink">Pending invitations</h2>
+      <h2 className="title-lg text-ink">Pending invitations</h2>
       {invitations.length === 0 ? (
         <p className="text-sm text-ink-3">No pending invitations.</p>
       ) : (
@@ -349,12 +349,17 @@ function InviteModal({ org, onClose }: { org: string; onClose: () => void }) {
   );
 }
 
-// API tokens: create-once display with revoke.
+// API tokens: create-once display with revoke. Creation is a dialog (the
+// house Modal pattern — invite member, create channel) because the plaintext
+// token is shown exactly once and belongs in a context the user actively
+// opened; the list stays a table behind it.
 export function TokensPage() {
   const org = useParamsSlug();
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [plaintext, setPlaintext] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const tokens = useQuery({ queryKey: ['tokens', org], queryFn: () => orgService.listTokens(org) });
 
@@ -363,9 +368,10 @@ export function TokensPage() {
     onSuccess: (created) => {
       setPlaintext(created.token);
       setName('');
+      setDialogError(null);
       tokens.refetch();
     },
-    onError: (err) => setError(toApiError(err).message),
+    onError: (err) => setDialogError(toApiError(err).message),
   });
   const revoke = useMutation({
     mutationFn: (id: string) => orgService.revokeToken(org, id),
@@ -373,45 +379,67 @@ export function TokensPage() {
     onError: (err) => setError(toApiError(err).message),
   });
 
+  const closeDialog = () => {
+    setCreating(false);
+    setPlaintext(null);
+    setDialogError(null);
+    setName('');
+  };
+
   return (
     <div className="space-y-6">
       {error ? <Alert>{error}</Alert> : null}
-      {plaintext ? (
-        <Alert tone="success">
-          New token — copy it now, it is shown exactly once: <code className="break-all font-mono text-xs">{plaintext}</code>
-        </Alert>
-      ) : null}
-      <form
-        className="flex items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate();
-        }}
-      >
-        <Field label="Token name">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="ci-deploy" />
-        </Field>
-        <Button type="submit" disabled={!name.trim() || create.isPending}>Create token</Button>
-      </form>
+      <div className="flex justify-end">
+        <Button data-testid="create-token-trigger" onClick={() => setCreating(true)}>Create token</Button>
+      </div>
       {tokens.isPending ? (
         <Spinner />
       ) : (tokens.data ?? []).length === 0 ? (
         <EmptyState title="No API tokens" hint="Create a token for CLI or device-server automation." />
       ) : (
-        <ul className="divide-y rounded-md border border-edge bg-surface text-sm">
+        <DesignTable headers={['Name', 'Prefix', 'Usage', <span className="sr-only" key="actions">Actions</span>]} ariaLabel="API tokens">
           {(tokens.data ?? []).map((t) => (
-            <li key={t.id} className="flex items-center justify-between px-4 py-2">
-              <div>
-                <p className="font-medium">{t.name}</p>
-                <p className="text-xs text-ink-3">
-                  prefix {t.prefix} · {t.revoked_at ? 'revoked' : `last used ${formatRelative(t.last_used_at)}`}
-                </p>
-              </div>
-              {!t.revoked_at ? <Button variant="danger" onClick={() => revoke.mutate(t.id)}>Revoke</Button> : null}
-            </li>
+            <tr key={t.id} data-testid="token-row" className="transition-colors duration-state-change hover:bg-surface-2 motion-reduce:transition-none">
+              <Td className="font-medium">{t.name}</Td>
+              <Td className="font-mono text-xs text-ink-2">{t.prefix}</Td>
+              <Td className="text-ink-2">{t.revoked_at ? 'revoked' : `last used ${formatRelative(t.last_used_at)}`}</Td>
+              <Td className="text-right">
+                {!t.revoked_at ? <Button variant="danger" onClick={() => revoke.mutate(t.id)}>Revoke</Button> : null}
+              </Td>
+            </tr>
           ))}
-        </ul>
+        </DesignTable>
       )}
+      {creating ? (
+        <Modal title="Create API token" onClose={closeDialog}>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!name.trim()) {
+                setDialogError('Name is required.');
+                return;
+              }
+              create.mutate();
+            }}
+          >
+            {dialogError ? <Alert>{dialogError}</Alert> : null}
+            {plaintext ? (
+              <Alert tone="success" testId="token-plaintext">
+                New token — copy it now, it is shown exactly once: <code className="break-all font-mono text-xs">{plaintext}</code>
+              </Alert>
+            ) : (
+              <>
+                <Field label="Token name">
+                  <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="ci-deploy" />
+                </Field>
+                <Button type="submit" className="w-full" disabled={!name.trim() || create.isPending}>{create.isPending ? 'Creating…' : 'Create token'}</Button>
+              </>
+            )}
+          </form>
+        </Modal>
+      ) : null}
     </div>
   );
 }
+

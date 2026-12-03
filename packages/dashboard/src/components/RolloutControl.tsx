@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { appService } from '../api/services/apps';
-import { Button, Input } from './ui';
 import { toApiError } from '../api/client';
 import type { Channel } from '../api/types';
 
@@ -13,6 +12,8 @@ export function rolloutState(percentage: number): string {
 }
 
 // Pure: clamp a raw input to the 0-100 integer range the API accepts.
+// Exported for tests; the range slider constrains its own value, so this
+// stays as the canonical statement of the accepted domain.
 export function clampRollout(raw: string): number | null {
   const n = Number(raw);
   if (!Number.isInteger(n) || n < 0 || n > 100) return null;
@@ -23,10 +24,15 @@ export function clampRollout(raw: string): number | null {
  * Staged-rollout control for one channel: shows the current percentage and
  * cohort state, and sets a new percentage (one-way raise in v1 — no force
  * flags, no auto-halt). The server buckets devices; this only relays the %.
+ *
+ * Designed as an inline range slider with a live mono readout (Stitch
+ * channels screen). Commit-on-release: dragging updates the value and
+ * readout live, the mutation fires only when the gesture ends, and an
+ * unchanged value never hits the API — an accidental mid-drag cannot publish.
  */
 export function RolloutControl({ org, appSlug, channel }: { org: string; appSlug: string; channel: Channel }) {
   const queryClient = useQueryClient();
-  const [value, setValue] = useState(String(channel.rollout_percentage ?? 100));
+  const [value, setValue] = useState(channel.rollout_percentage ?? 100);
   const [error, setError] = useState<string | null>(null);
 
   const setRollout = useMutation({
@@ -38,8 +44,10 @@ export function RolloutControl({ org, appSlug, channel }: { org: string; appSlug
     onError: (err) => setError(toApiError(err).message),
   });
 
-  const parsed = clampRollout(value);
-  const unchanged = parsed === null || parsed === (channel.rollout_percentage ?? 100);
+  const commit = () => {
+    if (setRollout.isPending || value === (channel.rollout_percentage ?? 100)) return;
+    setRollout.mutate(value);
+  };
 
   return (
     <div className="mt-1" data-testid={`rollout-${channel.name}`}>
@@ -47,28 +55,22 @@ export function RolloutControl({ org, appSlug, channel }: { org: string; appSlug
         {rolloutState(channel.rollout_percentage ?? 100)}
       </p>
       <div className="mt-1 flex items-center gap-2">
-        <Input
-          aria-label={`Rollout percentage for ${channel.name}`}
-          className="w-20"
-          type="number"
+        <input
+          type="range"
           min={0}
           max={100}
+          step={1}
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          aria-label={`Staged rollout percentage — ${channel.name}`}
+          disabled={setRollout.isPending}
+          className="h-1.5 w-40 cursor-pointer accent-[color:var(--flota-accent)]"
+          onChange={(e) => setValue(Number(e.target.value))}
+          onPointerUp={commit}
+          onKeyUp={commit}
         />
-        <Button
-          variant="secondary"
-          disabled={unchanged || setRollout.isPending}
-          onClick={() => {
-            if (parsed === null) {
-              setError('Rollout percentage must be an integer between 0 and 100.');
-              return;
-            }
-            setRollout.mutate(parsed);
-          }}
-        >
-          {setRollout.isPending ? 'Setting…' : 'Set rollout'}
-        </Button>
+        <span className="font-mono text-sm tabular-nums text-ink" data-testid={`rollout-value-${channel.name}`}>
+          {value}%
+        </span>
       </div>
       {error ? <p className="mt-1 text-xs text-danger">{error}</p> : null}
     </div>
