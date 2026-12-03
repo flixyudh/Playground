@@ -3,6 +3,7 @@ import { RouterProvider, createBrowserRouter, type RouteObject } from 'react-rou
 import { RequireAuth, RequireOrg } from './routes/guards';
 import { AppShell } from './components/AppShell';
 import { DashboardHome, MembersPage, OrgOverview, TokensPage } from './pages/org';
+import { OrgChannelsPage } from './pages/channels';
 import { AppsListPage } from './pages/apps';
 import { AppDetailPage } from './pages/app-detail';
 import { AccountSettingsPage } from './pages/settings';
@@ -44,6 +45,7 @@ export const routes: RouteObject[] = [
                 path: '/:org',
                 children: [
                   { path: 'overview', element: <OrgOverview /> },
+                  { path: 'channels', element: <OrgChannelsPage /> },
                   { path: 'members', element: <MembersPage /> },
                   { path: 'tokens', element: <TokensPage /> },
                   { path: 'apps', element: <AppsListPage /> },
