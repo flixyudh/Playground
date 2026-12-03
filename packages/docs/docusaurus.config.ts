@@ -19,6 +19,11 @@ const config: Config = {
     locales: ['en'],
   },
 
+  // Resolvable by the `.mdx` pages' `import ... from '@site/...'` alias.
+  // Presentation only — MDX in docs content imports components to restyle
+  // headings, never to alter shipped API content.
+  customFields: {},
+
   presets: [
     [
       'classic',
@@ -47,24 +52,35 @@ const config: Config = {
   ],
 
   themeConfig: {
+    // Dark-first per the Stitch design: the site's default rendering is the
+    // dark palette; the navbar toggle still switches themes per visitor.
+    colorMode: {
+      defaultMode: 'dark',
+      respectPrefersColorScheme: false,
+    },
     navbar: {
-      title: 'FLOTA',
+      title: 'FLOTA Docs',
       items: [
+        {
+          type: 'html',
+          value: '<span class="flota-version-badge">v0.1.0</span>',
+          position: 'left',
+        },
         { to: '/docs/intro', label: 'Docs', position: 'left' },
         {
-          to: '/docs/category/tutorial',
-          label: 'Tutorial',
+          to: '/docs/reference/cli',
+          label: 'CLI Reference',
           position: 'left',
         },
         {
-          to: '/docs/category/guides',
-          label: 'Guides',
+          to: '/docs/reference/rest-api',
+          label: 'REST API',
           position: 'left',
         },
         {
-          to: '/docs/category/reference',
-          label: 'Reference',
-          position: 'left',
+          href: 'http://localhost:8080',
+          label: 'Open Console',
+          position: 'right',
         },
         {
           href: 'https://github.com/flixyudh/Playground',

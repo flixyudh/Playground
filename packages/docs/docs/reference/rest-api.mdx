@@ -2,6 +2,8 @@
 title: REST API
 ---
 
+import MethodPill from '@site/src/components/MethodPill';
+
 # REST API
 
 The server exposes a versioned REST API under `/api/v1` (management) and
@@ -32,96 +34,96 @@ it runs as part of `pnpm go:check`, so stale docs fail the workspace check.
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/healthz` | liveness — `{"status":"ok"}` |
+| <MethodPill method="GET" /> | `/healthz` | liveness — `{"status":"ok"}` |
 
 ### Auth — public (`/api/v1/auth`)
 
 | Method | Path | Body |
 |---|---|---|
-| POST | `/register` | `{email, password (min 8), name}` — queues verification email |
-| POST | `/login` | `{email, password}` — sets session cookies |
-| POST | `/refresh` | rotates the refresh token |
-| POST | `/verify-email` | `{token}` from the emailed link |
-| POST | `/resend-verification` | (authed) re-sends the verification email |
-| POST | `/forgot-password` | `{email}` — queues reset email |
-| POST | `/reset-password` | `{token, password}` |
+| <MethodPill method="POST" /> | `/register` | `{email, password (min 8), name}` — queues verification email |
+| <MethodPill method="POST" /> | `/login` | `{email, password}` — sets session cookies |
+| <MethodPill method="POST" /> | `/refresh` | rotates the refresh token |
+| <MethodPill method="POST" /> | `/verify-email` | `{token}` from the emailed link |
+| <MethodPill method="POST" /> | `/resend-verification` | (authed) re-sends the verification email |
+| <MethodPill method="POST" /> | `/forgot-password` | `{email}` — queues reset email |
+| <MethodPill method="POST" /> | `/reset-password` | `{token, password}` |
 
 ### Auth — authenticated
 
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/auth/logout` | ends the current session |
-| POST | `/auth/change-password` | `{current, new}` |
-| GET | `/me` | current user |
-| GET | `/me/sessions` | active sessions |
-| DELETE | `/me/sessions/:id` | revoke one session |
-| POST | `/invitations/accept` | accept an org invitation by token |
+| <MethodPill method="POST" /> | `/auth/logout` | ends the current session |
+| <MethodPill method="POST" /> | `/auth/change-password` | `{current, new}` |
+| <MethodPill method="GET" /> | `/me` | current user |
+| <MethodPill method="GET" /> | `/me/sessions` | active sessions |
+| <MethodPill method="DELETE" /> | `/me/sessions/:id` | revoke one session |
+| <MethodPill method="POST" /> | `/invitations/accept` | accept an org invitation by token |
 
 ### Orgs
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/orgs` | orgs of the current user |
-| POST | `/orgs` | create; creator becomes owner |
-| GET / PATCH / DELETE | `/orgs/:slug` | read / update / delete |
+| <MethodPill method="GET" /> | `/orgs` | orgs of the current user |
+| <MethodPill method="POST" /> | `/orgs` | create; creator becomes owner |
+| <MethodPill method="GET" /> / <MethodPill method="PATCH" /> / <MethodPill method="DELETE" /> | `/orgs/:slug` | read / update / delete |
 
 ### Members & invitations (`/orgs/:slug/...`)
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/members` | list members |
-| POST | `/members` | add an existing user `{email, role}` |
-| PATCH | `/members/:userID` | set role |
-| DELETE | `/members/:userID` | remove |
-| GET | `/invitations` | list pending invitations |
-| POST | `/invitations` | create `{email, role}` |
+| <MethodPill method="GET" /> | `/members` | list members |
+| <MethodPill method="POST" /> | `/members` | add an existing user `{email, role}` |
+| <MethodPill method="PATCH" /> | `/members/:userID` | set role |
+| <MethodPill method="DELETE" /> | `/members/:userID` | remove |
+| <MethodPill method="GET" /> | `/invitations` | list pending invitations |
+| <MethodPill method="POST" /> | `/invitations` | create `{email, role}` |
 
 ### API tokens (`/orgs/:slug/api-tokens`)
 
 | Method | Path | Notes |
 |---|---|---|
-| POST | `` | mint; plaintext returned once |
-| GET | `` | list token metadata |
-| DELETE | `/:id` | revoke |
+| <MethodPill method="POST" /> | `` | mint; plaintext returned once |
+| <MethodPill method="GET" /> | `` | list token metadata |
+| <MethodPill method="DELETE" /> | `/:id` | revoke |
 
 ### Apps (`/orgs/:slug/apps`)
 
 | Method | Path | Notes |
 |---|---|---|
-| GET / POST | `` | list / register `{name, kind, bundle_id}` |
-| GET / PATCH / DELETE | `/:app` | read / update (incl. `size_budget_bytes`) / delete |
-| POST | `/:app/device-key` | mint device key (rotates) |
-| GET | `/:app/devices` | devices seen for this app |
-| GET | `/:app/analytics` | per-app analytics aggregates |
+| <MethodPill method="GET" /> / <MethodPill method="POST" /> | `` | list / register `{name, kind, bundle_id}` |
+| <MethodPill method="GET" /> / <MethodPill method="PATCH" /> / <MethodPill method="DELETE" /> | `/:app` | read / update (incl. `size_budget_bytes`) / delete |
+| <MethodPill method="POST" /> | `/:app/device-key` | mint device key (rotates) |
+| <MethodPill method="GET" /> | `/:app/devices` | devices seen for this app |
+| <MethodPill method="GET" /> | `/:app/analytics` | per-app analytics aggregates |
 
 ### Channels (`/orgs/:slug/apps/:app/channels`)
 
 | Method | Path | Notes |
 |---|---|---|
-| GET / POST | `` | list / create `{name}` |
-| PATCH | `/:channel` | update rollout percentage |
-| GET | `/:channel/history` | channel-target event record |
+| <MethodPill method="GET" /> / <MethodPill method="POST" /> | `` | list / create `{name}` |
+| <MethodPill method="PATCH" /> | `/:channel` | update rollout percentage |
+| <MethodPill method="GET" /> | `/:channel/history` | channel-target event record |
 
 ### Releases (`/orgs/:slug/apps/:app/releases` and `/api/v1/releases`)
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/orgs/:slug/apps/:app/releases` | list (filter by environment) |
-| POST | `/orgs/:slug/apps/:app/releases` | create draft `{version, platform, runtime, …}` — returns presigned PUTs |
-| POST | `/releases/:id/complete-upload` | verify artifacts in storage |
-| POST | `/releases/:id/publish` | publish to a channel |
-| POST | `/releases/:id/promote` | promote forward `{to}` |
-| POST | `/releases/:id/rollback` | re-point channel at previous |
-| GET | `/releases/:id` | release + artifacts |
-| DELETE | `/releases/:id` | delete |
+| <MethodPill method="GET" /> | `/orgs/:slug/apps/:app/releases` | list (filter by environment) |
+| <MethodPill method="POST" /> | `/orgs/:slug/apps/:app/releases` | create draft `{version, platform, runtime, …}` — returns presigned PUTs |
+| <MethodPill method="POST" /> | `/releases/:id/complete-upload` | verify artifacts in storage |
+| <MethodPill method="POST" /> | `/releases/:id/publish` | publish to a channel |
+| <MethodPill method="POST" /> | `/releases/:id/promote` | promote forward `{to}` |
+| <MethodPill method="POST" /> | `/releases/:id/rollback` | re-point channel at previous |
+| <MethodPill method="GET" /> | `/releases/:id` | release + artifacts |
+| <MethodPill method="DELETE" /> | `/releases/:id` | delete |
 
 ### Device surface (`/device/v1`, `X-FloTA-App-Key`)
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/resolve?app=&channel=&platform=&runtime=` | the [resolve contract](/docs/reference/resolve-contract) |
-| POST | `/events` | analytics ingest `{events: [...]}` — idempotent by client event id |
-| GET | `/bundles/*key` | fetch a stored bundle by object key |
+| <MethodPill method="GET" /> | `/resolve?app=&channel=&platform=&runtime=` | the [resolve contract](/docs/reference/resolve-contract) |
+| <MethodPill method="POST" /> | `/events` | analytics ingest `{events: [...]}` — idempotent by client event id |
+| <MethodPill method="GET" /> | `/bundles/*key` | fetch a stored bundle by object key |
 
 ## Analytics
 

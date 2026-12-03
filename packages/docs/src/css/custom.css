@@ -1,28 +1,110 @@
+/*
+ * FLOTA docs theme — Stitch design language.
+ *
+ * Dark-first: the `[data-theme='dark']` palette matches the Stitch design
+ * hex-for-hex (see OD-4 spec, art_QmhcBEgo). Docusaurus ships light as the
+ * default `[data-theme='light']` root, so both ramps are defined explicitly.
+ * Fonts are self-hosted via @fontsource (the product is self-hostable — no
+ * Google Fonts runtime dependency); they are imported in the Docusaurus
+ * theme's Root component (src/theme/Root.tsx).
+ */
+
 :root {
-  --ifm-color-primary: #2563eb;
-  --ifm-color-primary-dark: #1e56d0;
-  --ifm-color-primary-darker: #1c51c4;
-  --ifm-color-primary-darkest: #1743a2;
-  --ifm-color-primary-light: #3b74f0;
-  --ifm-color-primary-lighter: #477ef2;
-  --ifm-color-primary-lightest: #6d9af6;
-  --ifm-font-family-base: system-ui, -apple-system, 'Segoe UI', Roboto,
-    'Helvetica Neue', Arial, sans-serif;
+  /* Light theme — re-derived counterpart of the Stitch dark design (no light
+   * variant ships in the designs; values are invented, reviewed in QA). */
+  --ifm-color-primary: #028a42;
+  --ifm-color-primary-dark: #027a3a;
+  --ifm-color-primary-darker: #027337;
+  --ifm-color-primary-darkest: #025e2d;
+  --ifm-color-primary-light: #0aa54f;
+  --ifm-color-primary-lighter: #21b25c;
+  --ifm-color-primary-lightest: #4fc483;
+  --ifm-color-success: #1a7f37;
+  --ifm-color-warning: #b45309;
+  --ifm-color-danger: #d64541;
+  --ifm-color-info: #4f46e5;
+
+  --ifm-font-family-base: 'Figtree', system-ui, -apple-system, 'Segoe UI',
+    Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --ifm-font-family-monospace: 'JetBrains Mono', SFMono-Regular, Menlo,
+    Consolas, 'Liberation Mono', monospace;
   --ifm-code-font-size: 92%;
+
+  --ifm-background-color: #f7f8f8;
+  --ifm-background-surface-color: #ffffff;
+  --ifm-font-color-base: #1c1d1e;
+  --ifm-card-background-color: #ffffff;
+
+  --ifm-navbar-background-color: #ffffff;
+  --ifm-footer-background-color: #1c1d1e;
+
+  --flota-edge: #e2e4e6;
+  --flota-edge-strong: #d0d3d6;
+  --flota-primary-soft: #e0f4e7;
+  --flota-surface-2: #f1f3f4;
 }
 
 [data-theme='dark'] {
-  --ifm-color-primary: #6d9af6;
-  --ifm-color-primary-dark: #4d80f3;
-  --ifm-color-primary-darker: #3d74f2;
-  --ifm-color-primary-darkest: #1a53d8;
-  --ifm-color-primary-light: #8db1f8;
-  --ifm-color-primary-lighter: #9dbef9;
-  --ifm-color-primary-lightest: #c4d5fb;
+  /* Dark theme — design-exact Stitch hexes. */
+  --ifm-color-primary: #03a751;
+  --ifm-color-primary-dark: #039648;
+  --ifm-color-primary-darker: #028d45;
+  --ifm-color-primary-darkest: #027439;
+  --ifm-color-primary-light: #29b766;
+  --ifm-color-primary-lighter: #43c277;
+  --ifm-color-primary-lightest: #70d394;
+  --ifm-color-success: #60cb7c;
+  --ifm-color-warning: #f5b34c;
+  --ifm-color-danger: #f86f69;
+  --ifm-color-info: #a3a0f4;
+
+  --ifm-background-color: #101112;
+  --ifm-background-surface-color: #1c1d1e;
+  --ifm-font-color-base: #f5f6f8;
+  --ifm-card-background-color: #1c1d1e;
+
+  --ifm-navbar-background-color: #1c1d1e;
+  --ifm-footer-background-color: #1c1d1e;
+
+  --flota-edge: #313336;
+  --flota-edge-strong: #43464a;
+  --flota-primary-soft: #163920;
+  --flota-surface-2: #252628;
 }
 
+/* --- Shell surfaces: cards, code blocks, tables on the Stitch line tone --- */
+
+html[data-theme='dark'] .theme-doc-markdown,
+html[data-theme='dark'] .theme-doc-sidebar-container,
+html[data-theme='dark'] .navbar {
+  --ifm-emphasis-100: #252628;
+  --ifm-emphasis-200: #313336;
+}
+
+.theme-code-block {
+  border: 1px solid var(--flota-edge);
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.theme-code-block .copyButtonCopied_Yx5H {
+  color: var(--ifm-color-success);
+}
+
+div[class^='codeBlockLines'] {
+  /* JetBrains Mono code blocks sit on the surface tone in both themes. */
+  background: var(--ifm-background-surface-color) !important;
+}
+
+[data-theme='dark'] div[class^='codeBlockLines'] {
+  background: #1c1d1e !important;
+}
+
+/* --- Hero: green-on-dark band in both themes (the design is dark-first) --- */
+
 .hero--primary {
-  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 60%, #3b82f6 100%);
+  background: linear-gradient(135deg, #0a2f1a 0%, #046d37 60%, #03a751 100%);
+  color: #f5f6f8;
 }
 
 .hero .button--secondary.button--outline {
@@ -35,6 +117,21 @@
   color: #fff;
 }
 
+/* --- Admonitions: soft-primary info flavor per the design's callout --- */
+
+.admonition-info,
+.admonition-note {
+  background-color: var(--flota-primary-soft);
+  border-color: var(--ifm-color-primary);
+}
+
+.admonition-info .admonition-title,
+.admonition-note .admonition-title {
+  background-color: var(--flota-primary-soft);
+}
+
+/* --- Feature cards (docs landing) --- */
+
 .featureRow {
   display: flex;
   flex-wrap: wrap;
@@ -44,16 +141,72 @@
 
 .featureCard {
   flex: 1 1 280px;
-  border: 1px solid var(--ifm-color-emphasis-200);
+  border: 1px solid var(--flota-edge);
   border-radius: 12px;
+  background: var(--ifm-card-background-color);
   padding: 1.25rem 1.5rem;
   margin-bottom: 0;
 }
 
-[data-theme='dark'] .featureCard {
-  border-color: var(--ifm-color-emphasis-300);
-}
-
 .featureCard h3 {
   margin-top: 0;
+}
+
+.featureCard a {
+  color: var(--ifm-color-primary);
+}
+
+/* --- Navbar version badge (design: surface-2 pill with mono line tone) --- */
+
+.flota-version-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: var(--flota-surface-2);
+  border: 1px solid var(--flota-edge);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 12px;
+  color: var(--ifm-font-color-secondary);
+}
+
+/* --- REST API method pills (see src/theme/MethodPill) --- */
+
+.method-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+
+.method-pill--get {
+  background: var(--flota-primary-soft);
+  color: var(--ifm-color-success);
+}
+
+.method-pill--patch {
+  background: var(--flota-surface-2);
+  color: var(--ifm-color-info);
+  border: 1px solid var(--flota-edge);
+}
+
+.method-pill--post {
+  background: var(--flota-surface-2);
+  color: var(--ifm-color-danger);
+  border: 1px solid var(--flota-edge);
+}
+
+.method-pill--delete {
+  background: var(--flota-surface-2);
+  color: var(--ifm-color-danger);
+  border: 1px solid var(--flota-edge);
+}
+
+.method-pill--put {
+  background: var(--flota-surface-2);
+  color: var(--ifm-color-warning);
+  border: 1px solid var(--flota-edge);
 }
