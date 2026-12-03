@@ -558,6 +558,34 @@ definitions:
       user_id:
         type: string
     type: object
+  server_internal_api.orgAppRef:
+    properties:
+      name:
+        type: string
+      slug:
+        type: string
+    type: object
+  server_internal_api.orgChannelView:
+    properties:
+      app:
+        $ref: '#/definitions/server_internal_api.orgAppRef'
+      app_id:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      rollout_percentage:
+        type: integer
+      target_release_id:
+        type: string
+      target_version:
+        type: string
+      updated_at:
+        type: string
+    type: object
   server_internal_api.promoteReq:
     properties:
       to:
@@ -1367,6 +1395,30 @@ paths:
       summary: Promote a published release to a later environment
       tags:
       - releases
+  /api/v1/orgs/{slug}/channels:
+    get:
+      description: 'Org-wide channels table: one row per channel across all of the
+        org''s apps, each carrying the owning app''s slug/name and the target release''s
+        version. Read-only view — per-app channel management (rollout, retarget, history)
+        stays on the app endpoints.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/server_internal_api.orgChannelView'
+            type: array
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: List every channel in the org with its owning app
+      tags:
+      - channels
   /api/v1/orgs/{slug}/invitations:
     get:
       produces:

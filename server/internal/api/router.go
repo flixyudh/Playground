@@ -69,6 +69,9 @@ func New(d Deps) *gin.Engine {
 		orgs.GET("/:slug", d.requireMember(domain.PermReadOrg), d.handleGetOrg)
 		orgs.PATCH("/:slug", d.requireMember(domain.PermManageOrg), d.handleUpdateOrg)
 		orgs.DELETE("/:slug", d.requireMember(domain.PermManageOrg), d.handleDeleteOrg)
+		// Org-wide channels listing backs the dashboard's top-level Channels
+		// page; per-app management stays on the apps subtree below.
+		orgs.GET("/:slug/channels", d.requireMember(domain.PermReadOrg), d.handleListOrgChannels)
 
 		members := orgs.Group("/:slug/members")
 		members.Use(d.requireMember(domain.PermReadOrg))
