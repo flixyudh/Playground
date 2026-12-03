@@ -111,3 +111,18 @@
   --chart-grid: #334155; /* slate-700 */
   --chart-label: #94a3b8; /* slate-400 */
 }
+
+/*
+ * Reduced-motion safety net: elements already pair every animation with
+ * motion-reduce: variants; this also shortens any transition or animation
+ * that slips through (third-party or future additions) to a single frame.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
