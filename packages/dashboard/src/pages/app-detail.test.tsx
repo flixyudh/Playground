@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppDetailPage, ReleasesPanel } from './app-detail';
+import { AppDetailPage, ReleasesPanel, ReleaseDetailPage } from './app-detail';
 import { releaseService } from '../api/services/releases';
 import { appService } from '../api/services/apps';
 import { useAuthStore } from '../stores/auth';
@@ -92,6 +92,21 @@ function renderPanel(env?: 'staging' | 'beta' | 'production') {
 
 function renderPage(tab: 'releases' | 'analytics' | 'devices' | 'settings', initialEntry = '/acme/apps/checkout') {
   return renderWith(<AppDetailPage tab={tab} />, initialEntry);
+}
+
+// Release detail became a route (release-detail design). Render it at its
+// real path so params resolve, mirroring the App.tsx wiring.
+function renderDetailPage(releaseId: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[`/acme/apps/checkout/releases/${releaseId}`]}>
+        <Routes>
+          <Route path="/:org/apps/:app/releases/:releaseId" element={<ReleaseDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
 }
 
 beforeEach(() => {
@@ -252,23 +267,23 @@ describe('Release detail panel', () => {
       id === 'r2' ? detail(current, [100, 900]) : detail(prior, [100, 600]),
     );
 
-    renderPanel();
-    await userEvent.click((await screen.findAllByRole('button', { name: 'Details' }))[1]!);
+    renderDetailPage('r2');
 
     expect(await screen.findByText('file1.bundle')).toBeVisible();
     expect(screen.getByText('deadbeef0')).toBeVisible();
     expect(screen.getByText('900 B')).toBeVisible();
     expect(screen.getByText('container')).toBeVisible();
-    expect(screen.getByTestId('size-delta')).toHaveTextContent('+300 B vs 1.0.0');
+    // The delta needs the prior release's detail fetch, which resolves after
+    // the artifact list — await it rather than querying synchronously.
+    expect(await screen.findByTestId('size-delta')).toHaveTextContent('+300 B vs 1.0.0');
   });
 
-  it('shows provenance in the detail panel for a promoted release', async () => {
+  it('shows provenance in the detail page for a promoted release', async () => {
     const promoted = release('r3', 'published', '0.9.0', { channel: 'beta', promotedFrom: 'r1' });
     vi.mocked(releaseService.list).mockResolvedValue([prior, promoted]);
     vi.mocked(releaseService.get).mockResolvedValue(detail(promoted, [50]));
 
-    renderPanel('beta');
-    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    renderDetailPage('r3');
     expect(await screen.findByTestId('detail-provenance')).toHaveTextContent('Promoted from 1.0.0');
   });
 
@@ -279,8 +294,7 @@ describe('Release detail panel', () => {
     vi.mocked(releaseService.list).mockResolvedValue([staging, beta, production]);
     vi.mocked(releaseService.get).mockResolvedValue(detail(production, [10]));
 
-    renderPanel('production');
-    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    renderDetailPage('r3');
 
     const strip = await screen.findByTestId('lineage-strip');
     const hops = within(strip).getAllByRole('listitem');
@@ -296,8 +310,7 @@ describe('Release detail panel', () => {
     vi.mocked(releaseService.list).mockResolvedValue([current]);
     vi.mocked(releaseService.get).mockResolvedValue(detail(current, [10]));
 
-    renderPanel('production');
-    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    renderDetailPage('r2');
     expect(await screen.findByText('file0.bundle')).toBeVisible();
     expect(screen.queryByTestId('lineage-strip')).toBeNull();
   });
@@ -307,12 +320,28 @@ describe('Release detail panel', () => {
     vi.mocked(releaseService.list).mockResolvedValue([orphan]);
     vi.mocked(releaseService.get).mockResolvedValue(detail(orphan, [10]));
 
-    renderPanel('production');
-    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    renderDetailPage('r9');
 
     const strip = await screen.findByTestId('lineage-strip');
     expect(within(strip).getAllByRole('listitem')).toHaveLength(1);
     expect(within(strip).getByTestId('lineage-truncated')).toBeVisible();
+  });
+
+  it('exposes a copyable integrity SHA-256', async () => {
+    vi.mocked(releaseService.list).mockResolvedValue([current]);
+    vi.mocked(releaseService.get).mockResolvedValue(detail(current, [10]));
+
+    renderDetailPage('r2');
+    expect(await screen.findByTestId('release-sha')).toHaveTextContent('deadbeef0');
+    expect(screen.getByTestId('copy-sha')).toHaveAttribute('aria-label', 'Copy integrity SHA-256');
+  });
+
+  it('renders a not-found state for a stale release id', async () => {
+    // Existence resolves from the release list, not the failing detail fetch.
+    vi.mocked(releaseService.list).mockResolvedValue([]);
+
+    renderDetailPage('r-missing');
+    expect(await screen.findByText('Release not found')).toBeVisible();
   });
 });
 
@@ -331,8 +360,7 @@ describe('Release size budgets', () => {
     vi.mocked(releaseService.list).mockResolvedValue([current]);
     vi.mocked(releaseService.get).mockResolvedValue(detail(warned, [1_048_576, 524_288]));
 
-    renderPanel();
-    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    renderDetailPage('r2');
 
     const banner = await screen.findByTestId('budget-warning');
     expect(banner).toBeVisible();
@@ -340,16 +368,16 @@ describe('Release size budgets', () => {
     expect(banner).toHaveTextContent('Publish succeeded');
   });
 
-  it('shows no banner and no indicator when the app has no budget', async () => {
+  it('shows no banner and no budget pill when the app has no budget', async () => {
     vi.mocked(releaseService.list).mockResolvedValue([current]);
     vi.mocked(releaseService.get).mockResolvedValue(detail(current, [100]));
 
-    renderPanel();
-    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    renderDetailPage('r2');
 
     expect(await screen.findByTestId('artifact-row')).toBeVisible();
     expect(screen.queryByTestId('budget-warning')).toBeNull();
-    expect(screen.queryByTestId('budget-indicator')).toBeNull();
+    // No budget configured → no over/within pill next to the size.
+    expect(screen.getByTestId('release-size')).not.toHaveTextContent('budget');
   });
 
   it('marks a release over budget when its total exceeds the app budget', async () => {
@@ -357,11 +385,11 @@ describe('Release size budgets', () => {
     vi.mocked(releaseService.list).mockResolvedValue([current]);
     vi.mocked(releaseService.get).mockResolvedValue(detail(warned, [1_572_864]));
 
-    renderPanel();
-    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    renderDetailPage('r2');
 
-    const indicator = await screen.findByTestId('budget-indicator');
-    expect(indicator).toHaveTextContent('over budget (1.5 MB of 1.0 MB)');
+    const indicator = await screen.findByTestId('release-size');
+    expect(indicator).toHaveTextContent('1.5 MB');
+    expect(indicator).toHaveTextContent('over budget');
   });
 
   it('marks a release within budget when its total fits', async () => {
@@ -369,10 +397,10 @@ describe('Release size budgets', () => {
     vi.mocked(releaseService.list).mockResolvedValue([current]);
     vi.mocked(releaseService.get).mockResolvedValue(detail(current, [100]));
 
-    renderPanel();
-    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    renderDetailPage('r2');
 
-    const indicator = await screen.findByTestId('budget-indicator');
-    expect(indicator).toHaveTextContent('within budget (100 B of 1.0 MB)');
+    const indicator = await screen.findByTestId('release-size');
+    expect(indicator).toHaveTextContent('100 B');
+    expect(indicator).toHaveTextContent('within budget');
   });
 });

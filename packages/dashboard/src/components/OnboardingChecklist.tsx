@@ -1,9 +1,8 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, CheckCircle2, Circle, Rocket } from 'lucide-react';
+import { CheckCircle2, Package } from 'lucide-react';
 import { appService } from '../api/services/apps';
 import { releaseService } from '../api/services/releases';
-import { Card } from './ui';
 interface OnboardingStep {
   id: string;
   label: string;
@@ -61,7 +60,8 @@ interface OnboardingChecklistProps {
   org: string;
 }
 
-// First-run onboarding: shown on org overview while the org has zero apps.
+// First-run onboarding (get-started design): a centered action card — icon
+// tile, headline, Register App CTA — with the checklist as a 4-tile grid.
 // Every step's done-state is derived from live query results — the checklist
 // can never claim progress the API hasn't confirmed.
 export function OnboardingChecklist({ org }: OnboardingChecklistProps) {
@@ -97,43 +97,53 @@ export function OnboardingChecklist({ org }: OnboardingChecklistProps) {
   const doneCount = steps.filter((s) => s.done).length;
 
   return (
-    <Card className="animate-page-in motion-reduce:animate-none border-accent-edge">
-      <div className="flex items-center gap-2">
-        <Rocket className="h-5 w-5 text-accent" aria-hidden="true" />
-        <h2 className="text-lg font-medium text-ink">Get started</h2>
-        <span className="ml-auto text-sm text-ink-3" data-testid="onboarding-progress">
-          {doneCount}/{steps.length} done
-        </span>
+    <section className="mx-auto flex w-full max-w-4xl flex-col items-center gap-6 rounded-md border border-edge bg-surface p-8 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-md bg-accent-soft text-success">
+        <Package className="h-6 w-6" aria-hidden="true" />
       </div>
-      <ol className="mt-4 space-y-2">
-        {steps.map((step, i) => (
-          <li key={step.id}>
-            <Link
-              to={step.to}
-              data-testid={`onboarding-step-${step.id}`}
-              data-done={step.done}
-              className="group flex items-start gap-3 rounded-md border border-edge bg-surface p-3 transition-colors hover:border-accent-edge focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              {step.done ? (
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden="true" />
-              ) : (
-                <Circle className="mt-0.5 h-5 w-5 shrink-0 text-ink-3" aria-hidden="true" />
-              )}
-              <span className="min-w-0">
-                <span className="block text-sm font-medium text-ink">
-                  <span className="text-ink-3">{i + 1}. </span>
-                  {step.label}
+      <div className="flex max-w-md flex-col gap-1">
+        <h2 className="text-xl font-semibold leading-[28px] text-ink">No apps registered</h2>
+        <p className="text-pretty text-sm leading-[20px] text-ink-2">
+          Register your first host or mini app to begin publishing Module Federation bundles for your organization.
+        </p>
+      </div>
+      <Link
+        to={`/${org}/apps/new`}
+        className="inline-flex items-center justify-center gap-2 rounded-sm bg-accent px-6 py-2 text-sm font-medium text-accent-contrast transition-[color,background-color,opacity] duration-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none"
+      >
+        Register app
+      </Link>
+      <div className="w-full border-t border-edge pt-6 text-left">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-sm font-semibold leading-[20px] text-ink">Onboarding checklist</h3>
+          <span className="text-sm text-ink-2" data-testid="onboarding-progress">
+            {doneCount}/{steps.length} done
+          </span>
+        </div>
+        <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {steps.map((step, i) => (
+            <li key={step.id} className="flex flex-col gap-1">
+              <Link
+                to={step.to}
+                data-testid={`onboarding-step-${step.id}`}
+                data-done={step.done}
+                className={`flex flex-col gap-1 rounded-sm border bg-surface-2 p-4 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none ${
+                  step.done ? 'border-accent' : 'border-edge hover:border-edge-strong'
+                }`}
+              >
+                <span className="flex items-center gap-1.5">
+                  {step.done ? <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" /> : null}
+                  <span className={`text-[11px] font-semibold leading-[14px] ${step.done ? 'text-success' : 'text-ink-2'}`}>
+                    Step {i + 1}
+                  </span>
                 </span>
-                <span className="mt-0.5 block text-xs text-ink-3">{step.hint}</span>
-              </span>
-              <ArrowRight
-                className="mt-1 ml-auto h-4 w-4 shrink-0 text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
-                aria-hidden="true"
-              />
-            </Link>
-          </li>
-        ))}
-      </ol>
-    </Card>
+                <span className="text-sm font-semibold leading-[20px] text-ink">{step.label}</span>
+                <span className="text-[13px] leading-[18px] text-ink-2">{step.hint}</span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
   );
 }

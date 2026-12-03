@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Mail, Plus, Users, Boxes } from 'lucide-react';
 import { orgService } from '../api/services/orgs';
 import { appService } from '../api/services/apps';
 import { authService } from '../api/services/auth';
 import { useAuthStore } from '../stores/auth';
 import { formatRelative } from '../lib/format';
-import { Alert, Button, Card, EmptyState, Field, Input, Modal, Spinner } from '../components/ui';
+import { Alert, Avatar, avatarTone, Button, Card, DesignTable, EmptyState, Field, Input, Modal, PageHeader, Pill, pillClasses, Spinner, StatTile, Td } from '../components/ui';
 import { OnboardingChecklist } from '../components/OnboardingChecklist';
+import { initialsOf } from '../components/AppShell';
 import { toApiError } from '../api/client';
+import type { Role } from '../api/types';
 
 // Dashboard home: cross-app snapshot with the next action named in the empty
 // state (create an org → register an app).
@@ -41,10 +44,16 @@ function OrgSummaries({ orgs }: { orgs: string[] }) {
   const appsResult = useQuery({ queryKey: ['apps', first], queryFn: () => appService.list(first!), enabled: first != null });
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <Button onClick={() => setCreating(true)}>New organization</Button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Dashboard"
+        subtitle="Your organizations and their registered apps."
+        action={
+          <Button onClick={() => setCreating(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> New organization
+          </Button>
+        }
+      />
       {appsResult.isPending ? (
         <Spinner />
       ) : (appsResult.data ?? []).length === 0 ? (
@@ -55,10 +64,15 @@ function OrgSummaries({ orgs }: { orgs: string[] }) {
         />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {(appsResult.data ?? []).map((app) => (
+          {(appsResult.data ?? []).map((app, i) => (
             <Card key={app.id}>
-              <p className="font-medium text-ink">{app.name}</p>
-              <p className="text-xs text-ink-3">{app.kind} · {app.slug}</p>
+              <div className="flex items-center gap-2">
+                <Avatar initials={initialsOf(app.bundle_id || app.slug)} tone={avatarTone(i)} shape="square" />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold leading-[20px] text-ink">{app.name}</p>
+                  <p className="text-[13px] leading-[18px] text-ink-2">{app.kind} · {app.slug}</p>
+                </div>
+              </div>
             </Card>
           ))}
         </div>
@@ -118,7 +132,9 @@ export function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; on
 }
 
 
-// Org overview: apps summary, member count, pending invitations.
+// Org overview: stat tiles, app cards, first-run onboarding. The design's
+// cross-app metric tiles, org chart, and activity timeline are descoped —
+// the API serves those numbers per-app only.
 export function OrgOverview() {
   const org = useParamsSlug();
   const orgResult = useQuery({ queryKey: ['org', org], queryFn: () => orgService.get(org) });
@@ -131,28 +147,36 @@ export function OrgOverview() {
   const apps = appsResult.data ?? [];
   return (
     <div className="space-y-6">
-      <header className="flex items-center justify-between">
-        <Link to={`/${org}/members`} className="text-sm text-accent hover:underline">Manage members</Link>
-      </header>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card><p className="text-2xl font-semibold">{orgResult.data.member_count}</p><p className="text-sm text-ink-3">Members</p></Card>
-        <Card><p className="text-2xl font-semibold">{apps.length}</p><p className="text-sm text-ink-3">Apps</p></Card>
-        <Card><p className="text-2xl font-semibold">{(invitationsResult.data ?? []).length}</p><p className="text-sm text-ink-3">Pending invitations</p></Card>
-      </div>
+      <section aria-label="Key metrics" className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <StatTile label="Members" value={orgResult.data.member_count} icon={Users} note={<Link to={`/${org}/members`} className="hover:underline">Manage members</Link>} />
+        <StatTile label="Apps" value={apps.length} icon={Boxes} note="Host containers and mini app remotes" />
+        <StatTile
+          label="Pending invitations"
+          value={invitationsResult.isSuccess ? (invitationsResult.data ?? []).length : '…'}
+          icon={Mail}
+          iconClassName="text-ink-2"
+          note="Awaiting accept or expiry"
+        />
+      </section>
       {apps.length === 0 ? (
         // First-run onboarding: derive every step from live query state and
         // link into the real flows.
         <OnboardingChecklist org={org} />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
-          {apps.map((app) => (
+          {apps.map((app, i) => (
             <Link key={app.id} to={`/${org}/apps/${app.slug}`} className="block">
-              <Card className="hover:border-accent-edge">
-                <div className="flex items-center justify-between">
-                  <p className="font-medium text-ink">{app.name}</p>
-                  <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-ink-2">{app.kind}</span>
+              <Card>
+                <div className="flex items-center gap-3">
+                  <Avatar initials={initialsOf(app.bundle_id || app.slug)} tone={avatarTone(i)} shape="square" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold leading-[20px] text-ink">{app.name}</p>
+                      <Pill tone="neutral">{app.kind}</Pill>
+                    </div>
+                    <p className="mt-1 text-[13px] leading-[18px] text-ink-2">{app.bundle_id || app.slug} · min host {app.min_host_version}</p>
+                  </div>
                 </div>
-                <p className="mt-1 text-xs text-ink-3">{app.bundle_id || app.slug} · min host {app.min_host_version}</p>
               </Card>
             </Link>
           ))}
@@ -168,7 +192,19 @@ export function useParamsSlug(): string {
   return params['org'] ?? '';
 }
 
-// Members page: inline role editing, invitations list.
+// Role pill tint per the members design: owner positive, admin secondary,
+// member neutral. The <select> keeps the editor affordance reachable while
+// presenting as the design's pill.
+export function rolePillTone(role: Role) {
+  if (role === 'owner') return 'positive' as const;
+  if (role === 'admin') return 'secondary' as const;
+  return 'neutral' as const;
+}
+
+// Members page: design table with initials avatars and tinted role pills
+// (the inline role editor stays, styled as a pill), invitations list, and
+// owner-remove protection. The design's Last Active / Added Date columns are
+// descoped — memberships track neither.
 export function MembersPage() {
   const org = useParamsSlug();
   const [error, setError] = useState<string | null>(null);
@@ -186,7 +222,7 @@ export function MembersPage() {
     onError: (err) => setError(toApiError(err).message),
   });
   const setRole = useMutation({
-    mutationFn: ({ userID, next }: { userID: string; next: 'owner' | 'admin' | 'member' }) => orgService.setMemberRole(org, userID, next),
+    mutationFn: ({ userID, next }: { userID: string; next: Role }) => orgService.setMemberRole(org, userID, next),
     onSuccess: () => members.refetch(),
     onError: (err) => setError(toApiError(err).message),
   });
@@ -196,42 +232,48 @@ export function MembersPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex items-center justify-between">
-        <Button onClick={() => setInviteOpen(true)}>Invite by email</Button>
-      </header>
+      <PageHeader
+        title="Members"
+        subtitle="Manage organization access and roles."
+        action={
+          <Button onClick={() => setInviteOpen(true)}>
+            <Mail className="h-4 w-4" aria-hidden="true" /> Invite member
+          </Button>
+        }
+      />
       {error ? <Alert>{error}</Alert> : null}
-      <div className="overflow-hidden rounded-lg border border-edge bg-surface">
-        <table className="w-full text-sm">
-          <thead className="bg-page text-left text-xs uppercase text-ink-3">
-            <tr><th className="px-4 py-2">Email</th><th className="px-4 py-2">Name</th><th className="px-4 py-2">Role</th><th className="px-4 py-2" /></tr>
-          </thead>
-          <tbody>
-            {members.data.map((m) => (
-              <tr key={m.user_id} className="border-t border-edge">
-                <td className="px-4 py-2">{m.email}</td>
-                <td className="px-4 py-2">{m.name}</td>
-                <td className="px-4 py-2">
-                  <select
-                    aria-label={`Role for ${m.email}`}
-                    value={m.role}
-                    onChange={(e) => setRole.mutate({ userID: m.user_id, next: e.target.value as 'owner' | 'admin' | 'member' })}
-                    className="rounded border border-edge-strong px-2 py-1 text-sm"
-                  >
-                    <option value="owner">owner</option>
-                    <option value="admin">admin</option>
-                    <option value="member">member</option>
-                  </select>
-                </td>
-                <td className="px-4 py-2 text-right">
-                  {m.role !== 'owner' ? (
-                    <Button variant="danger" onClick={() => remove.mutate(m.user_id)}>Remove</Button>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DesignTable headers={['Member', 'Role', <span className="sr-only" key="actions">Actions</span>]} ariaLabel="Members">
+        {members.data.map((m, i) => (
+          <tr key={m.user_id} data-testid="member-row" className="transition-colors duration-state-change hover:bg-surface-2 motion-reduce:transition-none">
+            <Td>
+              <div className="flex items-center gap-2">
+                <Avatar initials={initialsOf(m.email)} tone={avatarTone(i)} />
+                <div className="flex min-w-0 flex-col">
+                  <span className="text-sm font-semibold leading-[20px] text-ink">{m.name}</span>
+                  <span className="text-[13px] leading-[18px] text-ink-2">{m.email}</span>
+                </div>
+              </div>
+            </Td>
+            <Td>
+              <select
+                aria-label={`Role for ${m.email}`}
+                value={m.role}
+                onChange={(e) => setRole.mutate({ userID: m.user_id, next: e.target.value as Role })}
+                className={`cursor-pointer appearance-none rounded-full px-2.5 py-0.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${pillClasses(rolePillTone(m.role))}`}
+              >
+                <option value="owner">owner</option>
+                <option value="admin">admin</option>
+                <option value="member">member</option>
+              </select>
+            </Td>
+            <Td className="text-right">
+              {m.role !== 'owner' ? (
+                <Button variant="danger-outline" onClick={() => remove.mutate(m.user_id)}>Remove</Button>
+              ) : null}
+            </Td>
+          </tr>
+        ))}
+      </DesignTable>
       {invitations.isSuccess ? <InvitationList invitations={invitations.data} /> : null}
       {inviteOpen ? <InviteModal org={org} onClose={() => setInviteOpen(false)} /> : null}
     </div>
@@ -241,11 +283,11 @@ export function MembersPage() {
 function InvitationList({ invitations }: { invitations: { id: string; email: string; role: string; expires_at: string }[] }) {
   return (
     <section className="space-y-2">
-      <h2 className="text-lg font-medium text-ink">Pending invitations</h2>
+      <h2 className="text-base font-semibold leading-[24px] text-ink">Pending invitations</h2>
       {invitations.length === 0 ? (
         <p className="text-sm text-ink-3">No pending invitations.</p>
       ) : (
-        <ul className="divide-y rounded-lg border border-edge bg-surface">
+        <ul className="divide-y rounded-md border border-edge bg-surface">
           {invitations.map((inv) => (
             <li key={inv.id} className="flex items-center justify-between px-4 py-2 text-sm">
               <span>{inv.email}</span>
@@ -260,7 +302,7 @@ function InvitationList({ invitations }: { invitations: { id: string; email: str
 
 function InviteModal({ org, onClose }: { org: string; onClose: () => void }) {
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<'owner' | 'admin' | 'member'>('member');
+  const [role, setRole] = useState<Role>('member');
   const [error, setError] = useState<string | null>(null);
   const [invited, setInvited] = useState(false);
   const queryClient = useQueryClient();
@@ -291,13 +333,16 @@ function InviteModal({ org, onClose }: { org: string; onClose: () => void }) {
             <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
           <Field label="Role">
-            <select value={role} onChange={(e) => setRole(e.target.value as 'owner' | 'admin' | 'member')} className="w-full rounded-md border border-edge-strong px-3 py-1.5 text-sm">
+            <select value={role} onChange={(e) => setRole(e.target.value as Role)} className="w-full rounded-sm border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink focus:border-accent focus:outline-none">
               <option value="member">member</option>
               <option value="admin">admin</option>
               <option value="owner">owner</option>
             </select>
           </Field>
-          <Button type="submit" className="w-full" disabled={invite.isPending}>{invite.isPending ? 'Inviting…' : 'Send invitation'}</Button>
+          <div className="flex justify-end gap-2 border-t border-edge pt-4">
+            <Button variant="secondary" onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={invite.isPending}>{invite.isPending ? 'Inviting…' : 'Send invitation'}</Button>
+          </div>
         </form>
       )}
     </Modal>
@@ -353,7 +398,7 @@ export function TokensPage() {
       ) : (tokens.data ?? []).length === 0 ? (
         <EmptyState title="No API tokens" hint="Create a token for CLI or device-server automation." />
       ) : (
-        <ul className="divide-y rounded-lg border border-edge bg-surface text-sm">
+        <ul className="divide-y rounded-md border border-edge bg-surface text-sm">
           {(tokens.data ?? []).map((t) => (
             <li key={t.id} className="flex items-center justify-between px-4 py-2">
               <div>
