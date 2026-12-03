@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { Badge, Button, FilterChipGroup, Pill, SettingsRow, ToggleSwitch, pillClasses } from './ui';
+import { Badge, Button, FilterChipGroup, Input, Pill, Select, SettingsRow, ToggleSwitch, pillClasses } from './ui';
 
 describe('Button', () => {
   it('paints primary fills with the accent token and on-fill ink — never hardcoded white', () => {
@@ -95,5 +96,61 @@ describe('Badge', () => {
   it('keeps the semantic status names, humanizing the value', () => {
     render(<Badge value="rolled_back" />);
     expect(screen.getByText('rolled back')).toBeVisible();
+  });
+});
+
+describe('Input', () => {
+  it('paints the themed surface and focuses with the accent token', () => {
+    render(<Input aria-label="Email" />);
+    const input = screen.getByLabelText('Email');
+    expect(input).toHaveClass('bg-surface');
+    expect(input).toHaveClass('rounded-sm');
+    expect(input).toHaveClass('border-edge-strong');
+    expect(input).toHaveClass('focus:border-accent');
+  });
+
+  it('styles the disabled state from tokens like the buttons do', () => {
+    render(<Input aria-label="Email" disabled />);
+    expect(screen.getByLabelText('Email')).toHaveClass(
+      'disabled:bg-surface-2',
+      'disabled:text-ink-3',
+      'disabled:cursor-not-allowed',
+    );
+  });
+});
+
+describe('Select', () => {
+  it('keeps the themed surface and carries the disabled token set', () => {
+    render(
+      <Select aria-label="Environment" disabled>
+        <option value="all">all</option>
+      </Select>,
+    );
+    const select = screen.getByLabelText('Environment');
+    expect(select).toHaveClass('bg-surface');
+    expect(select).toHaveClass('disabled:bg-surface-2', 'disabled:text-ink-3', 'disabled:cursor-not-allowed');
+  });
+});
+
+// The autofill/contrast fix is CSS-level: jsdom cannot drive Chrome's autofill
+// paint, so the stylesheet itself is pinned here (browser-side verification
+// happens with forced-autofill captures per the OD-5 evidence plan).
+describe('global stylesheet (color-scheme + autofill flood)', () => {
+  const css = readFileSync('src/styles.css', 'utf8');
+
+  it('declares color-scheme for both themes', () => {
+    expect(css).toMatch(/:root\s*{[^}]*color-scheme: light/);
+    expect(css).toMatch(/\.dark\s*{[^}]*color-scheme: dark/);
+  });
+
+  it('floods autofilled inputs with the themed surface in both engines', () => {
+    expect(css).toContain('input:-webkit-autofill');
+    expect(css).toContain('input:autofill');
+    expect(css).toContain('0 0 0 9999px var(--flota-surface) inset');
+    expect(css).toContain('-webkit-text-fill-color: var(--flota-ink)');
+    expect(css).toContain('caret-color: var(--flota-ink)');
+    expect(css).toContain('background-color: var(--flota-surface)');
+    expect(css).toContain('background-image: none');
+    expect(css).toContain('transition: background-color 9999s ease-out, color 9999s ease-out');
   });
 });

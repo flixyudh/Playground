@@ -22,7 +22,7 @@ export function Button({ variant = 'primary', className = '', ...rest }: ButtonH
 export function Input({ className = '', ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
-      className={`w-full rounded-sm border border-edge-strong px-3 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent ${className}`}
+      className={`w-full rounded-sm border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3 ${className}`}
       {...rest}
     />
   );
@@ -30,7 +30,7 @@ export function Input({ className = '', ...rest }: InputHTMLAttributes<HTMLInput
 
 export function Select({ className = '', children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select className={`w-full rounded-sm border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink focus:border-accent focus:outline-none ${className}`} {...rest}>
+    <select className={`w-full rounded-sm border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3 ${className}`} {...rest}>
       {children}
     </select>
   );
@@ -111,7 +111,7 @@ export function SettingsRow({ title, description, children }: { title: string; d
     <div className="flex items-center justify-between gap-6 border-b border-edge py-4 last:border-b-0">
       <div className="min-w-0">
         <p className="text-sm font-semibold text-ink">{title}</p>
-        {description ? <p className="mt-0.5 text-[13px] leading-[18px] text-ink-2">{description}</p> : null}
+        {description ? <p className="mt-0.5 body-sm text-ink-2">{description}</p> : null}
       </div>
       <div className="shrink-0">{children}</div>
     </div>
@@ -134,7 +134,7 @@ export function FilterChipGroup<T extends string>({ options, value, onChange, gr
             type="button"
             aria-pressed={active}
             onClick={() => onChange(option.value)}
-            className={`rounded-full px-3 py-1 text-[14px] font-medium transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none ${
+            className={`rounded-full px-3 py-1 label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none ${
               active ? 'bg-accent-soft text-success' : 'border border-edge bg-surface-2 text-ink-2 hover:text-ink'
             }`}
           >
@@ -228,7 +228,7 @@ export function DesignTable({ headers, children, ariaLabel }: { headers: ReactNo
         <thead className="border-b border-edge bg-surface-2">
           <tr>
             {headers.map((header, i) => (
-              <th key={i} scope="col" className="px-6 py-2 text-xs font-medium leading-[16px] text-ink-2">
+              <th key={i} scope="col" className="px-6 py-2 label-md text-ink-2">
                 {header}
               </th>
             ))}
@@ -250,8 +250,8 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
   return (
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex flex-col gap-1">
-        <h2 className="text-2xl font-bold leading-[32px] text-ink">{title}</h2>
-        {subtitle ? <p className="text-sm leading-[20px] text-ink-2">{subtitle}</p> : null}
+        <h2 className="headline-lg text-ink">{title}</h2>
+        {subtitle ? <p className="body-md text-ink-2">{subtitle}</p> : null}
       </div>
       {action}
     </div>
@@ -264,11 +264,11 @@ export function StatTile({ label, value, icon: Icon, note, iconClassName = 'text
   return (
     <article className="flex h-full flex-col gap-1 rounded-md border border-edge bg-surface p-6">
       <header className="flex items-center justify-between">
-        <span className="text-sm font-semibold leading-[20px] text-ink-2">{label}</span>
+        <span className="title-md text-ink-2">{label}</span>
         <Icon className={`h-5 w-5 ${iconClassName}`} aria-hidden="true" />
       </header>
-      <div className="mt-1 text-2xl font-bold leading-[32px] tabular-nums text-ink">{value}</div>
-      {note ? <p className="text-[13px] leading-[18px] text-ink-2">{note}</p> : null}
+      <div className="mt-1 headline-lg tabular-nums text-ink">{value}</div>
+      {note ? <p className="body-sm text-ink-2">{note}</p> : null}
     </article>
   );
 }

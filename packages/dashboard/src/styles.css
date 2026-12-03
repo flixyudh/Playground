@@ -15,6 +15,9 @@
  * contrast on light fills, and derived edge/soft tones.
  */
 :root {
+  /* Light is the UA default scheme, but declare it so the pre-bundle frame
+     and any embedded context agree — the .dark block flips it. */
+  color-scheme: light;
   --flota-page: #f5f6f8; /* ink-hex inverted — near-white page */
   --flota-surface: #ffffff;
   --flota-surface-2: #ececee; /* hover fills, table heads, inputs */
@@ -74,6 +77,10 @@
 }
 
 .dark {
+  /* UA form widgets (input shells, select popups, scrollbars, autofill
+     paint) follow color-scheme — without this they render light chrome on
+     the dark page even with every token correct. */
+  color-scheme: dark;
   --flota-page: #101112; /* Stitch background */
   --flota-surface: #1c1d1e; /* Stitch surface */
   --flota-surface-2: #252628; /* Stitch surface-2 */
@@ -126,6 +133,32 @@
   --chart-5: #60cb7c; /* success */
   --chart-grid: #313336;
   --chart-label: #a9abaf;
+}
+
+/*
+ * Autofill flood: Chrome paints autofilled inputs with its own background
+ * that class-level utility styles cannot reach, and Firefox re-paints via a
+ * background-image. The inset box-shadow flood covers the UA paint with the
+ * themed surface (the charts.tsx --chart-* pattern: CSS-variable driven, so
+ * the fill flips with the theme), text-fill/caret force readable ink, and
+ * the near-infinite transition defuses the UA's delayed re-paint. An
+ * explicit background-color/background-image reset rides along in case a
+ * future Chromium drops the shadow-flood behavior (see OD-5 risk table).
+ */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:autofill,
+input:autofill:hover,
+input:autofill:focus {
+  -webkit-box-shadow: 0 0 0 9999px var(--flota-surface) inset;
+  box-shadow: 0 0 0 9999px var(--flota-surface) inset;
+  background-color: var(--flota-surface);
+  background-image: none;
+  -webkit-text-fill-color: var(--flota-ink);
+  caret-color: var(--flota-ink);
+  border-color: var(--flota-edge-strong);
+  transition: background-color 9999s ease-out, color 9999s ease-out;
 }
 
 /*

@@ -16,6 +16,13 @@
             pref === 'dark' ||
             (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.classList.toggle('dark', dark);
+          // Pre-bundle frames get no stylesheet, so the CSS color-scheme
+          // declarations cannot apply yet — set it inline for dark. Light is
+          // the UA default and the stylesheet's :root rule owns it after
+          // load; an empty string drops the inline value so runtime theme
+          // switches are governed by the CSS declarations, not a stale
+          // inline one.
+          document.documentElement.style.colorScheme = dark ? 'dark' : '';
         } catch (e) {
           /* corrupt storage or no matchMedia — stay light */
         }
