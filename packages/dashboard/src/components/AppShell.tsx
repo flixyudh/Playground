@@ -38,7 +38,9 @@ interface Crumb {
 // caches the shell already holds; unknown slugs fall back to the raw segment.
 export function buildBreadcrumbs(pathname: string, orgs: Organization[], apps: App[]): Crumb[] {
   const segments = pathname.split('/').filter(Boolean);
+  // Dashboard index lives at /overview (static route, beats /:org).
   if (segments[0] === undefined) return [{ label: 'Dashboard' }];
+  if (segments[0] === 'overview') return [{ label: 'Dashboard' }];
   if (segments[0] === 'settings') return [{ label: 'Account settings' }];
 
   const orgSlug = segments[0];
@@ -93,7 +95,7 @@ function SidebarBody({ globalNav, orgNav, orgs, apps, orgSlug, collapsed, onSwit
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-3">
       <div className="flex items-center justify-between gap-2 px-1">
-        <NavLink to="/" className="flex items-center gap-2 text-lg font-semibold text-accent" onClick={onNavigate}>
+        <NavLink to="/overview" className="flex items-center gap-2 text-lg font-semibold text-accent" onClick={onNavigate}>
           <Rocket className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span className={collapsed ? 'sr-only' : ''}>FLOTA</span>
         </NavLink>
@@ -203,7 +205,7 @@ export function AppShell() {
   };
 
   const globalNav: NavItem[] = [
-    { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+    { to: '/overview', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/settings', label: 'Settings', icon: Settings, end: true },
   ];
   const orgNav: NavItem[] =

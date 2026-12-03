@@ -24,7 +24,7 @@ export function RequireOrg() {
     return <Navigate to={`/login?next=${next}`} replace />;
   }
   if (routeOrg && !known) {
-    return <Navigate to={memberships.length > 0 ? `/${memberships[0]!.org.slug}/overview` : '/'} replace />;
+    return <Navigate to={memberships.length > 0 ? `/${memberships[0]!.org.slug}/overview` : '/overview'} replace />;
   }
   if (!routeOrg && activeOrgSlug && memberships.some((m) => m.org.slug === activeOrgSlug)) {
     return <Navigate to={`/${activeOrgSlug}/overview`} replace />;

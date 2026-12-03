@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { RouterProvider, createBrowserRouter } from 'react-router-dom';
+import { RouterProvider, createBrowserRouter, type RouteObject } from 'react-router-dom';
 import { RequireAuth, RequireOrg } from './routes/guards';
 import { AppShell } from './components/AppShell';
 import { DashboardHome, MembersPage, OrgOverview, TokensPage } from './pages/org';
@@ -7,6 +7,7 @@ import { AppsListPage } from './pages/apps';
 import { AppDetailPage } from './pages/app-detail';
 import { AccountSettingsPage } from './pages/settings';
 import { ForgotPasswordPage, InviteAcceptPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from './pages/auth';
+import { LandingPage } from './pages/landing';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -14,7 +15,10 @@ const queryClient = new QueryClient({
   },
 });
 
-const router = createBrowserRouter([
+// Exported for tests (route precedence: static /overview beats /:org).
+export const routes: RouteObject[] = [
+  // Public marketing landing — outside the shell and the auth guard.
+  { path: '/', element: <LandingPage /> },
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
@@ -22,14 +26,16 @@ const router = createBrowserRouter([
   { path: '/verify-email', element: <VerifyEmailPage /> },
   { path: '/invite', element: <InviteAcceptPage /> },
   {
-    // One persistent shell: navigating between the index, /settings and the
+    // One persistent shell: navigating between /overview, /settings and the
     // /:org subtree never unmounts it (guards stay nested below).
     element: <RequireAuth />,
     children: [
       {
         element: <AppShell />,
         children: [
-          { path: '/', element: <DashboardHome /> },
+          // Static /overview outranks /:org (org slug "overview" is not a
+          // membership); the shell is the dashboard index.
+          { path: '/overview', element: <DashboardHome /> },
           { path: '/settings', element: <AccountSettingsPage /> },
           {
             element: <RequireOrg />,
@@ -52,7 +58,9 @@ const router = createBrowserRouter([
       },
     ],
   },
-]);
+];
+
+const router = createBrowserRouter(routes);
 
 export default function App() {
   return (

@@ -7,6 +7,7 @@ import { authService } from '../api/services/auth';
 import { useAuthStore } from '../stores/auth';
 import { formatRelative } from '../lib/format';
 import { Alert, Button, Card, EmptyState, Field, Input, Modal, Spinner } from '../components/ui';
+import { OnboardingChecklist } from '../components/OnboardingChecklist';
 import { toApiError } from '../api/client';
 
 // Dashboard home: cross-app snapshot with the next action named in the empty
@@ -139,7 +140,9 @@ export function OrgOverview() {
         <Card><p className="text-2xl font-semibold">{(invitationsResult.data ?? []).length}</p><p className="text-sm text-ink-3">Pending invitations</p></Card>
       </div>
       {apps.length === 0 ? (
-        <EmptyState title="No apps yet" hint="Register a host or mini app — releases and analytics live under apps." />
+        // First-run onboarding: derive every step from live query state and
+        // link into the real flows.
+        <OnboardingChecklist org={org} />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           {apps.map((app) => (
