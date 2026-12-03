@@ -134,7 +134,7 @@ export function FilterChipGroup<T extends string>({ options, value, onChange, gr
             type="button"
             aria-pressed={active}
             onClick={() => onChange(option.value)}
-            className={`rounded-full px-3 py-1 text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none ${
+            className={`rounded-full px-3 py-1 text-[14px] font-medium transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none ${
               active ? 'bg-accent-soft text-success' : 'border border-edge bg-surface-2 text-ink-2 hover:text-ink'
             }`}
           >
