@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { appService } from '../api/services/apps';
 import { mapAnalyticsRows, METRIC_LABELS, LineChart, BarChart, Legend } from '../components/charts';
-import { Alert, EmptyState, Spinner } from '../components/ui';
+import { Alert, Card, EmptyState, FilterChipGroup, Select, Spinner } from '../components/ui';
 import { toApiError } from '../api/client';
 import type { AnalyticsMetric } from '../api/types';
 import type { Environment } from '../lib/environments';
@@ -43,56 +43,57 @@ export function AnalyticsPanel({ org, appSlug, env = 'all' }: { org: string; app
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded-md border border-edge-strong bg-surface text-sm" role="tablist" aria-label="Metric">
-          {METRICS.map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="tab"
-              aria-selected={metric === m}
-              onClick={() => setMetric(m)}
-              className={`px-3 py-1 ${metric === m ? 'bg-accent text-accent-contrast' : 'text-ink-2 hover:bg-surface-2'}`}
-            >
-              {METRIC_LABELS[m]}
-            </button>
-          ))}
+      {/* Design filter chips (analytics.html): active = accent-soft/success,
+          inactive = surface-2 + edge. Date range and group-by stay functional
+          selects styled as the design's surface pills. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <FilterChipGroup
+          groupLabel="Metric"
+          value={metric}
+          onChange={setMetric}
+          options={METRICS.map((m) => ({ value: m, label: METRIC_LABELS[m] }))}
+        />
+        <div className="flex items-center gap-2">
+          <Select
+            aria-label="Date range"
+            value={days}
+            onChange={(e) => setDays(Number(e.target.value))}
+            className="w-auto text-ink-2"
+          >
+            <option value={1}>Last 24 hours</option>
+            <option value={7}>Last 7 days</option>
+            <option value={30}>Last 30 days</option>
+          </Select>
+          <Select
+            aria-label="Group by"
+            value={by}
+            onChange={(e) => setBy(e.target.value as (typeof GROUP_BY)[number])}
+            className="w-auto text-ink-2"
+          >
+            {GROUP_BY.map((g) => (
+              <option key={g} value={g}>by {g}</option>
+            ))}
+          </Select>
+          <span className="text-sm tabular-nums text-ink-3">{data.total} events</span>
         </div>
-        <select
-          aria-label="Date range"
-          value={days}
-          onChange={(e) => setDays(Number(e.target.value))}
-          className="rounded-md border border-edge-strong bg-surface px-3 py-1.5 text-sm"
-        >
-          <option value={1}>Last 24 hours</option>
-          <option value={7}>Last 7 days</option>
-          <option value={30}>Last 30 days</option>
-        </select>
-        <select
-          aria-label="Group by"
-          value={by}
-          onChange={(e) => setBy(e.target.value as (typeof GROUP_BY)[number])}
-          className="rounded-md border border-edge-strong bg-surface px-3 py-1.5 text-sm"
-        >
-          {GROUP_BY.map((g) => (
-            <option key={g} value={g}>by {g}</option>
-          ))}
-        </select>
-        <span className="text-sm text-ink-3">{data.total} events</span>
       </div>
 
       {data.series.length === 0 ? (
         <EmptyState title={`No ${METRIC_LABELS[metric].toLowerCase()} reported yet`} hint="Devices report these events through the SDK — none have landed in this range." />
       ) : (
-        <>
-          <div className="rounded-lg border border-edge bg-surface p-4">
-            <Legend data={data} />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-ink">{METRIC_LABELS[metric]} over time</h2>
+              <Legend data={data} />
+            </div>
             <LineChart data={data} />
-          </div>
-          <div className="rounded-lg border border-edge bg-surface p-4">
+          </Card>
+          <Card className="flex flex-col gap-3">
+            <h2 className="text-base font-semibold text-ink">Breakdown by {by}</h2>
             <BarChart data={data} />
-          </div>
-        </>
+          </Card>
+        </div>
       )}
     </div>
   );
