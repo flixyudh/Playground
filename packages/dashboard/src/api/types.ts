@@ -115,6 +115,19 @@ export interface Channel extends Timestamped {
   rollout_percentage: number;
 }
 
+// GET /orgs/:slug/channels → 200 (server/internal/api/org_channels.go
+// orgChannelView): one row per channel across the org's apps, extended with
+// the owning app's slug/name and the target release's version joined
+// server-side so the org table needs no per-app release fetches.
+export interface OrgChannel extends Timestamped {
+  app_id: string;
+  app: { slug: string; name: string };
+  name: string;
+  target_release_id: string | null;
+  target_version: string | null;
+  rollout_percentage: number;
+}
+
 // GET /orgs/:slug/apps/:app/channels/:channel/history → 200
 // (server/internal/api/channel_history.go channelEventView, newest first)
 export type ChannelEventType = 'targeted' | 'promoted' | 'published' | 'rolled_back';

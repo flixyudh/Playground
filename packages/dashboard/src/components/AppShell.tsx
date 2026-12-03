@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Gauge,
+  GitBranch,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -50,6 +51,7 @@ export function buildBreadcrumbs(pathname: string, orgs: Organization[], apps: A
   const [section, appSlug, tab] = segments.slice(1);
 
   if (section === undefined || section === 'overview') return [...crumbs, { label: 'Overview' }];
+  if (section === 'channels') return [...crumbs, { label: 'Channels' }];
   if (section === 'members') return [...crumbs, { label: 'Members' }];
   if (section === 'tokens') return [...crumbs, { label: 'API tokens' }];
   if (section === 'apps') {
@@ -265,6 +267,7 @@ export function AppShell() {
       : [
           { to: `/${currentSlug}/overview`, label: 'Overview', icon: Gauge },
           { to: `/${currentSlug}/apps`, label: 'Apps', icon: Boxes },
+          { to: `/${currentSlug}/channels`, label: 'Channels', icon: GitBranch },
           { to: `/${currentSlug}/members`, label: 'Members', icon: Users },
           { to: `/${currentSlug}/tokens`, label: 'API tokens', icon: KeyRound },
         ];
