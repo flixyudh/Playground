@@ -68,6 +68,10 @@ export default {
           '0%': { opacity: '0', transform: 'translateY(4px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
         },
+        'rise-in': {
+          '0%': { opacity: '0', transform: 'translateY(10px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
         'fade-in': {
           '0%': { opacity: '0' },
           '100%': { opacity: '1' },
@@ -83,6 +87,7 @@ export default {
       },
       animation: {
         'page-in': 'page-in 200ms ease-out',
+        'rise-in': 'rise-in 400ms ease-out',
         'fade-in': 'fade-in 150ms ease-out',
         'drawer-in': 'drawer-in 200ms ease-out',
         'menu-in': 'menu-in 100ms ease-out',

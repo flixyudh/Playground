@@ -24,8 +24,8 @@ export function AuthShell({ title, children, footer }: { title: string; children
 
 function useNextParam(): string {
   const [params] = useSearchParams();
-  const next = params.get('next') ?? '/';
-  return next.startsWith('/') ? next : '/';
+  const next = params.get('next') ?? '/overview';
+  return next.startsWith('/') ? next : '/overview';
 }
 
 export function LoginPage() {
