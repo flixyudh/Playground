@@ -47,8 +47,8 @@ function OrgChannelRow({ channel, org }: { channel: OrgChannel; org: string }) {
   return (
     <tr data-testid="org-channel-row" className="transition-colors duration-state-change hover:bg-surface-2 motion-reduce:transition-none">
       <td className="px-6 py-4">
-        <span className="font-mono text-[13px] font-medium text-ink">{channel.name}</span>
-        <Link to={`/${org}/apps/${channel.app.slug}`} className="mt-0.5 block text-[13px] text-ink-2 hover:text-ink">
+        <span className="font-mono mono-md text-ink">{channel.name}</span>
+        <Link to={`/${org}/apps/${channel.app.slug}`} className="mt-0.5 block body-sm text-ink-2 hover:text-ink">
           {channel.app.name}
         </Link>
       </td>
@@ -65,9 +65,9 @@ function OrgChannelRow({ channel, org }: { channel: OrgChannel; org: string }) {
       </td>
       <td className="px-6 py-4">
         {channel.target_version ? (
-          <span className="font-mono text-[13px] tabular-nums text-ink">{channel.target_version}</span>
+          <span className="font-mono body-sm tabular-nums text-ink">{channel.target_version}</span>
         ) : (
-          <span className="text-[13px] text-ink-2">no target yet</span>
+          <span className="body-sm text-ink-2">no target yet</span>
         )}
       </td>
     </tr>
@@ -94,7 +94,7 @@ export function OrgChannelsPage() {
     <div className="space-y-6">
       <header className="flex items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h2 className="text-[24px] font-bold leading-8 text-ink">Channels</h2>
+          <h2 className="headline-lg text-ink">Channels</h2>
           <p className="text-sm text-ink-2">Route Re.Pack bundle releases to devices across production and staging environments.</p>
         </div>
         <Button data-testid="create-channel" onClick={() => setCreateOpen(true)}>

@@ -134,7 +134,7 @@ function SidebarBody({ globalNav, orgNav, orgs, apps, orgSlug, email, collapsed,
             </NavLink>
             <div className={`flex flex-col ${collapsed ? 'sr-only' : ''}`}>
               <span className="text-sm font-semibold tracking-tight text-ink">FLOTA</span>
-              {activeOrg !== undefined ? <span className="text-[11px] font-semibold leading-[14px] text-ink-2">{activeOrg.name}</span> : null}
+              {activeOrg !== undefined ? <span className="label-sm text-ink-2">{activeOrg.name}</span> : null}
             </div>
           </div>
           <button
@@ -187,7 +187,7 @@ function SidebarBody({ globalNav, orgNav, orgs, apps, orgSlug, email, collapsed,
 
         {apps.length > 0 ? (
           <section aria-label="Applications" className="flex flex-col gap-1">
-            <p className={`px-3 text-[11px] font-semibold uppercase leading-[14px] text-ink-3 ${collapsed ? 'sr-only' : ''}`}>Apps</p>
+            <p className={`px-3 label-sm uppercase text-ink-3 ${collapsed ? 'sr-only' : ''}`}>Apps</p>
             {apps.map((app) => (
               <NavLink key={app.id} to={`/${orgSlug}/apps/${app.slug}`} className={navLinkClass} onClick={onNavigate} title={collapsed ? app.name : undefined}>
                 <Boxes className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -204,7 +204,7 @@ function SidebarBody({ globalNav, orgNav, orgs, apps, orgSlug, email, collapsed,
         </span>
         <div className={`flex min-w-0 flex-col ${collapsed ? 'sr-only' : ''}`}>
           <span className="truncate text-sm font-semibold text-ink">{email}</span>
-          <span className="text-[13px] leading-[18px] text-ink-2">Signed in</span>
+          <span className="body-sm text-ink-2">Signed in</span>
         </div>
       </div>
     </div>
@@ -325,7 +325,7 @@ export function AppShell() {
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex min-w-0 items-center gap-1.5">
-              <nav aria-label="Breadcrumb" className="hidden items-center gap-1.5 text-[13px] leading-[18px] text-ink-2 sm:flex">
+              <nav aria-label="Breadcrumb" className="hidden items-center gap-1.5 body-sm text-ink-2 sm:flex">
                 {crumbs.map((crumb, i) => (
                   <span key={`${crumb.label}-${i}`} className="flex items-center gap-1.5">
                     {i > 0 ? <ChevronRight className="h-4 w-4 text-ink-2" aria-hidden="true" /> : null}
@@ -351,7 +351,7 @@ export function AppShell() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search apps…"
                   data-testid="global-search"
-                  className="w-64 rounded-sm border border-edge bg-surface-2 py-1.5 pl-9 pr-3 text-[13px] leading-[18px] text-ink placeholder:text-ink-2 focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="w-64 rounded-sm border border-edge bg-surface-2 py-1.5 pl-9 pr-3 body-sm text-ink placeholder:text-ink-2 focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 />
               </label>
               <ThemeToggle />
