@@ -26,31 +26,57 @@ describe('LandingPage', () => {
     window.localStorage.clear();
   });
 
-  it('renders the hero with product name, one-liner and CTAs to login/register', () => {
+  it('renders the hero with the design headline and Sign In / Get Started nav', () => {
     renderLanding();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ship React Native updates');
-    expect(screen.getAllByRole('link', { name: 'Log in' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('link', { name: /Register|Create an account/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ship React Native Micro-Apps');
+    expect(screen.getByRole('link', { name: 'Sign In' })).toHaveAttribute('href', '/login');
+    expect(screen.getAllByRole('link', { name: 'Get Started' })[0]).toHaveAttribute('href', '/register');
+    expect(screen.getByRole('link', { name: 'Console' })).toHaveAttribute('href', '/overview');
+    expect(screen.getAllByRole('link', { name: 'Read Documentation' })[0]).toHaveAttribute('href', '/docs');
+  });
+
+  it('ships grounded copy only — the design’s invented stats never render', () => {
+    renderLanding();
+    expect(screen.queryByText(/42,500/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/99\.98/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/120\s*ms/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/v4\.2\.0/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the grounded feature copy and three-step onboarding', () => {
+    renderLanding();
     // Feature highlights cover the promised surfaces, grounded in the shipped product.
     ['Channels & staged rollouts', 'Analytics', 'TypeScript SDK & CLI'].forEach((t) =>
       expect(screen.getByText(t)).toBeInTheDocument(),
     );
+    expect(screen.getByText('Three Steps to Production')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Built for Mobile Platform Teams' })).toBeInTheDocument();
+    // Section anchors from the site nav resolve to real targets.
+    expect(screen.getByRole('link', { name: 'Onboarding' })).toHaveAttribute('href', '#onboarding');
+    expect(screen.getByRole('link', { name: 'Capabilities' })).toHaveAttribute('href', '#capabilities');
   });
 
-  it('shows the quickstart command with a copy-to-clipboard control', async () => {
+  it('shows the grounded flota publish transcript and merges the quickstart card', async () => {
     const user = userEvent.setup();
     renderLanding();
-    expect(screen.getByText('docker compose up -d')).toBeInTheDocument();
+    // Commands and flags per docs/reference/cli.mdx; output lines match the CLI's own strings.
+    expect(screen.getByText(/flota releases upload checkout-mini/)).toBeInTheDocument();
+    expect(screen.getByText(/flota channels rollout checkout-mini production --percent 35 --yes/)).toBeInTheDocument();
+    expect(screen.getByText(/published 1.4.2 to channel production/)).toBeInTheDocument();
+    // The former docker compose quickstart card is folded into the CLI card.
+    expect(screen.getByText(/docker compose up -d/)).toBeInTheDocument();
 
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    await user.click(screen.getByRole('button', { name: 'Copy quickstart command' }));
-    expect(writeText).toHaveBeenCalledWith('docker compose up -d');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Copied to clipboard' })).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Copy publish commands' }));
+    expect(writeText).toHaveBeenCalledWith(
+      'flota releases upload checkout-mini --channel production --files dist/index.hbc\nflota channels rollout checkout-mini production --percent 35 --yes',
+    );
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Commands copied to clipboard' })).toBeInTheDocument());
   });
 
   it('links to the documentation site', () => {
     renderLanding();
-    expect(screen.getByRole('link', { name: 'Documentation' })).toHaveAttribute('href', '/docs');
+    expect(screen.getAllByRole('link', { name: 'Docs' })[0]).toHaveAttribute('href', '/docs');
   });
 });
