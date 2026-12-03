@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { NavLink, useParams, useSearchParams } from 'react-router-dom';
+import { useState, type ReactNode } from 'react';
+import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { appService } from '../api/services/apps';
 import { releaseService, uploadArtifact } from '../api/services/releases';
@@ -10,7 +10,8 @@ import { ENVIRONMENTS, promotedFromVersion } from '../lib/environments';
 import { buildLineage } from '../lib/lineage';
 import { formatBytes, formatDateTime } from '../lib/format';
 import { onEnvironmentChannel, priorReleaseOnChannel, budgetStatus, promoteTargets, sizeDelta, totalBytes } from '../lib/release-metrics';
-import { Alert, Badge, Button, EmptyState, Modal, Spinner } from '../components/ui';
+import { Alert, Badge, Button, EmptyState, Modal, PageHeader, Pill, Spinner } from '../components/ui';
+import { CopyButton } from '../components/CopyButton';
 import { toApiError } from '../api/client';
 import type { Channel, Release } from '../api/types';
 import type { Environment } from '../lib/environments';
@@ -37,7 +38,7 @@ function EnvironmentSwitcher({ value, onChange }: { value: Environment | 'all'; 
           role="tab"
           aria-selected={value === env}
           onClick={() => onChange(env)}
-          className={`px-3 py-1 ${value === env ? 'bg-accent text-white' : 'text-ink-2 hover:bg-surface-2'}`}
+          className={`px-3 py-1 ${value === env ? 'bg-accent text-accent-contrast' : 'text-ink-2 hover:bg-surface-2'}`}
         >
           {env === 'all' ? 'All' : env}
         </button>
@@ -99,12 +100,12 @@ export function AppDetailPage({ tab }: { tab: AppTab }) {
 // environment's channel.
 export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appSlug: string; env?: Environment | 'all' }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [confirmPublish, setConfirmPublish] = useState<Release | null>(null);
   const [confirmRollback, setConfirmRollback] = useState<Release | null>(null);
   const [confirmPromote, setConfirmPromote] = useState<Release | null>(null);
-  const [detail, setDetail] = useState<Release | null>(null);
 
   const releases = useQuery({ queryKey: ['releases', org, appSlug], queryFn: () => releaseService.list(org, appSlug) });
   const channels = useQuery({ queryKey: ['channels', org, appSlug], queryFn: () => appService.listChannels(org, appSlug) });
@@ -197,7 +198,7 @@ export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appS
                     <td className="px-4 py-2 text-ink-3">{formatDateTime(r.published_at ?? r.created_at)}</td>
                     <td className="px-4 py-2 text-right">
                       <div className="flex justify-end gap-1">
-                        <Button variant="secondary" onClick={() => setDetail(r)}>Details</Button>
+                        <Button variant="secondary" onClick={() => navigate(`/${org}/apps/${appSlug}/releases/${r.id}`)}>Details</Button>
                         {onEnvironmentChannel(r) ? (
                           <Button onClick={() => setConfirmPromote(r)} disabled={promoteBlocked} title={promoteTitle || undefined}>Promote</Button>
                         ) : null}
@@ -228,7 +229,6 @@ export function ReleasesPanel({ org, appSlug, env = 'all' }: { org: string; appS
           onConfirm={(to) => promote.mutate({ id: confirmPromote.id, to })}
         />
       ) : null}
-      {detail ? <ReleaseDetailModal release={detail} releases={all} org={org} appSlug={appSlug} onClose={() => setDetail(null)} /> : null}
       {confirmPublish ? (
         <Modal title="Publish release" onClose={() => setConfirmPublish(null)}>
           <p className="text-sm text-ink-2">
@@ -330,94 +330,214 @@ function LineageStrip({ releases, release }: { releases: Release[]; release: Rel
   );
 }
 
-// Release detail (D2/D3): artifact list with sha256/size/kind from
-// GET /releases/:id, total size and delta vs the prior release on the
-// same channel, plus the warn-only budget outcome: a banner when the
-// release was published over the app's size budget, and a live
-// size-vs-budget indicator whenever a budget exists.
-function ReleaseDetailModal({ release, releases, org, appSlug, onClose }: { release: Release; releases: Release[]; org: string; appSlug: string; onClose: () => void }) {
-  const detail = useQuery({ queryKey: ['release', release.id], queryFn: () => releaseService.get(release.id) });
+// Release Detail page (release-detail design): the former modal as a real
+// route — detail header card with Roll back/Promote, artifact list, metadata
+// dl with a copyable SHA-256, and the rollback confirm dialog. LineageStrip,
+// size-delta, and the budget banner are preserved features; the per-release
+// channel-events timeline is descoped (no per-release event API).
+export function ReleaseDetailPage() {
+  const params = useParams();
+  const navigate = useNavigate();
+  const org = params['org'] ?? '';
+  const appSlug = params['app'] ?? '';
+  const releaseId = params['releaseId'] ?? '';
+  const queryClient = useQueryClient();
+  const [confirmRollback, setConfirmRollback] = useState(false);
+  const [confirmPromote, setConfirmPromote] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const releasesResult = useQuery({ queryKey: ['releases', org, appSlug], queryFn: () => releaseService.list(org, appSlug) });
+  const releases = releasesResult.data ?? [];
+  const release = releases.find((r) => r.id === releaseId) ?? null;
+
+  const detail = useQuery({ queryKey: ['release', releaseId], queryFn: () => releaseService.get(releaseId), enabled: releaseId !== '' });
   // Shares the AppDetailPage app query's cache entry.
   const app = useQuery({ queryKey: ['app', org, appSlug], queryFn: () => appService.get(org, appSlug) });
-  const prior = priorReleaseOnChannel(releases, release);
+  const channels = useQuery({ queryKey: ['channels', org, appSlug], queryFn: () => appService.listChannels(org, appSlug) });
+  const prior = release ? priorReleaseOnChannel(releases, release) : null;
   const priorDetail = useQuery({
     queryKey: ['release', prior?.id],
     queryFn: () => releaseService.get(prior!.id),
     enabled: prior != null,
   });
+
+  const rollback = useMutation({
+    mutationFn: () => releaseService.rollback(releaseId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['releases', org, appSlug] });
+      queryClient.invalidateQueries({ queryKey: ['channels', org, appSlug] });
+      setConfirmRollback(false);
+    },
+    onError: (err) => setError(toApiError(err).message),
+  });
+  const promote = useMutation({
+    mutationFn: (to: string) => releaseService.promote(org, appSlug, releaseId, to),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['releases', org, appSlug] });
+      queryClient.invalidateQueries({ queryKey: ['channels', org, appSlug] });
+      setConfirmPromote(false);
+    },
+    onError: (err) => setError(toApiError(err).message),
+  });
+
+  // The release list decides existence; the detail query only fills content.
+  // A stale/bogus id renders the not-found state even while its own 404 is
+  // still in flight.
+  if (releasesResult.isPending || app.isPending) return <Spinner />;
+  if (releasesResult.isError) return <Alert>{toApiError(releasesResult.error).message}</Alert>;
+  if (release == null) {
+    return (
+      <EmptyState
+        title="Release not found"
+        hint={`No release ${releaseId} on this app's list — it may have been deleted.`}
+        action={<Button variant="secondary" onClick={() => navigate(`/${org}/apps/${appSlug}`)}>Back to releases</Button>}
+      />
+    );
+  }
+  if (detail.isPending) return <Spinner />;
+  if (detail.isError) return <Alert>{toApiError(detail.error).message}</Alert>;
+
+  const onChannel = (channels.data ?? []).some((c) => c.name === release.release_channel && c.target_release_id === release.id);
+  const promotable = onEnvironmentChannel(release) && promoteTargets(release).length > 0;
+  const rollbackable = (release.status === 'published' || release.status === 'superseded') && onChannel;
   const provenance = promotedFromVersion(releases, release);
-  const currentBytes = detail.data ? totalBytes(detail.data.artifacts) : null;
-  const delta = currentBytes != null && priorDetail.data ? sizeDelta(currentBytes, totalBytes(priorDetail.data.artifacts)) : null;
-  const warning = detail.data?.release.budget_warning ?? null;
+  const d = detail.data;
+  if (d == null) return <Spinner />;
+  const currentBytes = totalBytes(d.artifacts);
   const budget = app.data?.size_budget_bytes ?? null;
-  const overBudget = currentBytes != null && budget != null && budgetStatus(currentBytes, budget) === 'over';
+  const overBudget = budget != null && budgetStatus(currentBytes, budget) === 'over';
+  const delta = priorDetail.data ? sizeDelta(currentBytes, totalBytes(priorDetail.data.artifacts)) : null;
+  const manifestArtifact = d.artifacts.find((a) => a.kind === 'manifest') ?? d.artifacts[0];
 
   return (
-    <Modal title={`Release ${release.version}`} onClose={onClose}>
-      {detail.isPending ? <Spinner /> : null}
-      {detail.isError ? <Alert>{toApiError(detail.error).message}</Alert> : null}
-      {detail.data ? (
-        <div className="space-y-3 text-sm">
-          {warning ? (
-            <Alert testId="budget-warning">
-              Size budget exceeded: published {formatBytes(warning.actual_bytes)} against a {formatBytes(warning.budget_bytes)} budget
-              {warning.previous_bytes != null ? ` (previous release: ${formatBytes(warning.previous_bytes)})` : ''}. Publish succeeded — this release
-              is larger than the app's guardrail allows.
-            </Alert>
-          ) : null}
-          <div className="flex flex-wrap gap-x-6 gap-y-1 text-ink-2">
-            <span>Status: {detail.data.release.status}</span>
-            <span>Channel: {detail.data.release.release_channel}</span>
-            <span>Platform: {detail.data.release.platform}</span>
-            <span>Runtime: {detail.data.release.runtime}</span>
+    <div className="space-y-6">
+      <PageHeader
+        title={`Release ${release.version}`}
+        subtitle={
+          <span className="inline-flex items-center gap-2">
+            <Badge value={release.status} />
+            {app.data?.name} · {release.release_channel} channel
+          </span>
+        }
+        action={
+          <div className="flex gap-2">
+            {rollbackable ? (
+              <Button variant="danger-outline" onClick={() => setConfirmRollback(true)}>Roll back</Button>
+            ) : null}
+            {promotable ? (
+              <Button onClick={() => setConfirmPromote(true)}>Promote</Button>
+            ) : null}
           </div>
-          {provenance ? (
-            <p data-testid="detail-provenance" className="text-xs text-ink-3">Promoted from {provenance}</p>
-          ) : null}
-          <LineageStrip releases={releases} release={detail.data.release} />
-          <p className="font-medium text-ink">
-            Artifacts ({detail.data.artifacts.length})
-            {currentBytes != null ? ` · total ${formatBytes(currentBytes)}` : ''}
-            {currentBytes != null && budget != null ? (
-              <span data-testid="budget-indicator" className={overBudget ? ' text-danger' : ' text-success'}>
-                {' '}· {overBudget ? 'over' : 'within'} budget ({formatBytes(currentBytes)} of {formatBytes(budget)})
-              </span>
-            ) : null}
-            {delta != null ? (
-              <span data-testid="size-delta" className={delta > 0 ? ' text-danger' : delta < 0 ? ' text-success' : ''}>
-                {' '}({delta > 0 ? '+' : ''}{formatBytes(delta)} vs {prior?.version})
-              </span>
-            ) : null}
-          </p>
-          {detail.data.artifacts.length === 0 ? (
-            <p className="text-ink-3">No artifacts recorded for this release.</p>
-          ) : (
-            <div className="overflow-x-auto rounded-lg border border-edge">
-              <table className="w-full text-xs">
-                <thead className="bg-page text-left uppercase text-ink-3">
-                  <tr>
-                    <th className="px-3 py-2">File</th>
-                    <th className="px-3 py-2">Kind</th>
-                    <th className="px-3 py-2">sha256</th>
-                    <th className="px-3 py-2">Size</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detail.data.artifacts.map((a) => (
-                    <tr key={a.id} data-testid="artifact-row" className="border-t border-edge">
-                      <td className="px-3 py-2 font-mono break-all">{a.s3_key.split('/').pop()}</td>
-                      <td className="px-3 py-2"><Badge value={a.kind} /></td>
-                      <td className="px-3 py-2 font-mono break-all text-ink-3">{a.sha256}</td>
-                      <td className="px-3 py-2">{formatBytes(a.size_bytes)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        }
+      />
+      {error ? <Alert>{error}</Alert> : null}
+      {d.release.budget_warning ? (
+        <Alert testId="budget-warning">
+          Size budget exceeded: published {formatBytes(d.release.budget_warning.actual_bytes)} against a {formatBytes(d.release.budget_warning.budget_bytes)} budget
+          {d.release.budget_warning.previous_bytes != null ? ` (previous release: ${formatBytes(d.release.budget_warning.previous_bytes)})` : ''}. Publish succeeded — this release
+          is larger than the app's guardrail allows.
+        </Alert>
       ) : null}
-    </Modal>
+      {provenance ? (
+        <p data-testid="detail-provenance" className="text-[13px] text-ink-2">Promoted from {provenance}</p>
+      ) : null}
+      <LineageStrip releases={releases} release={release} />
+
+      <section aria-label="Bundle artifact metadata" className="rounded-md border border-edge bg-surface p-6">
+        <h3 className="text-base font-semibold text-ink">Bundle artifact metadata</h3>
+        <dl className="mt-2 divide-y">
+          <MetadataRow label="Platform" value={d.release.platform} />
+          <MetadataRow label="Runtime" value={d.release.runtime} />
+          <MetadataRow label="Channel" value={d.release.release_channel} mono />
+          <MetadataRow label="Published" value={d.release.published_at ? formatDateTime(d.release.published_at) : 'Not published'} />
+          <MetadataRow
+            label="Integrity SHA-256"
+            value={
+              manifestArtifact ? (
+                <span className="inline-flex items-center gap-2">
+                  <code data-testid="release-sha" className="break-all rounded-sm border border-edge bg-surface-2 px-2 py-1 font-mono text-[13px] text-ink-2">
+                    {manifestArtifact.sha256}
+                  </code>
+                  <CopyButton text={manifestArtifact.sha256} label="Copy integrity SHA-256" />
+                </span>
+              ) : (
+                'No artifacts recorded'
+              )
+            }
+          />
+          <MetadataRow
+            label="Bundle size"
+            value={
+              <span data-testid="release-size" className="inline-flex items-center gap-2">
+                <span className="font-mono text-[13px] tabular-nums">{formatBytes(currentBytes)}</span>
+                {budget != null ? (
+                  <Pill tone={overBudget ? 'danger' : 'positive'}>{overBudget ? 'over budget' : 'within budget'}</Pill>
+                ) : null}
+                {delta != null ? (
+                  <span data-testid="size-delta" className={delta > 0 ? 'text-danger' : delta < 0 ? 'text-success' : 'text-ink-2'}>
+                    ({delta > 0 ? '+' : ''}
+                    {formatBytes(delta)} vs {prior?.version})
+                  </span>
+                ) : null}
+              </span>
+            }
+          />
+        </dl>
+      </section>
+
+      <section aria-label="Associated artifacts" className="rounded-md border border-edge bg-surface">
+        <h3 className="px-6 pt-4 text-base font-semibold text-ink">Associated artifacts ({d.artifacts.length})</h3>
+        {d.artifacts.length === 0 ? (
+          <p className="px-6 pb-4 text-sm text-ink-3">No artifacts recorded for this release.</p>
+        ) : (
+          <ul className="mt-2 divide-y" data-testid="artifact-list">
+            {d.artifacts.map((a) => (
+              <li key={a.id} data-testid="artifact-row" className="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="font-mono text-[13px] break-all text-ink">{a.s3_key.split('/').pop()}</span>
+                  <Badge value={a.kind} />
+                </div>
+                <div className="flex items-center gap-3 text-[13px] text-ink-2">
+                  <span className="hidden font-mono sm:inline">{a.sha256.slice(0, 12)}…</span>
+                  <span className="font-mono tabular-nums">{formatBytes(a.size_bytes)}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {confirmPromote && release ? (
+        <PromoteModal
+          release={release}
+          pending={promote.isPending}
+          onClose={() => setConfirmPromote(false)}
+          onConfirm={(to) => promote.mutate(to)}
+        />
+      ) : null}
+      {confirmRollback ? (
+        <Modal title="Roll back release" onClose={() => setConfirmRollback(false)}>
+          <p className="text-sm text-ink-2">
+            Roll back <span className="font-mono">{release.version}</span>? The channel re-points to the previously published release (metadata-only —
+            no objects are deleted).
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setConfirmRollback(false)}>Cancel</Button>
+            <Button variant="danger" aria-label="Confirm rollback" onClick={() => rollback.mutate()} disabled={rollback.isPending}>Roll back</Button>
+          </div>
+        </Modal>
+      ) : null}
+    </div>
+  );
+}
+
+// One dl row of the metadata card: label left, value right.
+function MetadataRow({ label, value, mono = false }: { label: string; value: ReactNode; mono?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-3">
+      <dt className="text-sm font-medium text-ink-2">{label}</dt>
+      <dd className={`text-right text-sm text-ink ${mono ? 'font-mono' : ''}`}>{value}</dd>
+    </div>
   );
 }
 

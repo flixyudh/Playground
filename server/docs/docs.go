@@ -1038,6 +1038,38 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/orgs/{slug}/channels": {
+            "get": {
+                "description": "Org-wide channels table: one row per channel across all of the org's apps, each carrying the owning app's slug/name and the target release's version. Read-only view — per-app channel management (rollout, retarget, history) stays on the app endpoints.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "channels"
+                ],
+                "summary": "List every channel in the org with its owning app",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/server_internal_api.orgChannelView"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/orgs/{slug}/invitations": {
             "get": {
                 "produces": [
@@ -2242,6 +2274,49 @@ const docTemplate = `{
                     "$ref": "#/definitions/flota_server_internal_domain.Role"
                 },
                 "user_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "server_internal_api.orgAppRef": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                }
+            }
+        },
+        "server_internal_api.orgChannelView": {
+            "type": "object",
+            "properties": {
+                "app": {
+                    "$ref": "#/definitions/server_internal_api.orgAppRef"
+                },
+                "app_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "rollout_percentage": {
+                    "type": "integer"
+                },
+                "target_release_id": {
+                    "type": "string"
+                },
+                "target_version": {
+                    "type": "string"
+                },
+                "updated_at": {
                     "type": "string"
                 }
             }

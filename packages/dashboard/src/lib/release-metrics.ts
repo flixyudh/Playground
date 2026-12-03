@@ -35,6 +35,17 @@ export function onEnvironmentChannel(release: Release): boolean {
   return isEnvironment(release.release_channel);
 }
 
+// Latest servable version for an app's releases list (Apps table's
+// "Latest Version" column): the newest release by creation order whose
+// status is published or superseded — drafts and rollbacks never shipped
+// to devices, so they are not "the latest version" a device resolves.
+export function latestServableVersion(releases: Release[]): string | null {
+  const servable = releases
+    .filter((r) => r.status === 'published' || r.status === 'superseded')
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+  return servable[0]?.version ?? null;
+}
+
 // --- Size budgets (warn-only; mirrors domain.SizeBudgetWarning) ---
 
 const BYTES_PER_MB = 1024 * 1024;

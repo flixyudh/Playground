@@ -3,8 +3,9 @@ import { RouterProvider, createBrowserRouter, type RouteObject } from 'react-rou
 import { RequireAuth, RequireOrg } from './routes/guards';
 import { AppShell } from './components/AppShell';
 import { DashboardHome, MembersPage, OrgOverview, TokensPage } from './pages/org';
-import { AppsListPage } from './pages/apps';
-import { AppDetailPage } from './pages/app-detail';
+import { OrgChannelsPage } from './pages/channels';
+import { AppsListPage, RegisterAppPage } from './pages/apps';
+import { AppDetailPage, ReleaseDetailPage } from './pages/app-detail';
 import { AccountSettingsPage } from './pages/settings';
 import { ForgotPasswordPage, InviteAcceptPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from './pages/auth';
 import { LandingPage } from './pages/landing';
@@ -44,12 +45,17 @@ export const routes: RouteObject[] = [
                 path: '/:org',
                 children: [
                   { path: 'overview', element: <OrgOverview /> },
+                  { path: 'channels', element: <OrgChannelsPage /> },
                   { path: 'members', element: <MembersPage /> },
                   { path: 'tokens', element: <TokensPage /> },
                   { path: 'apps', element: <AppsListPage /> },
+                  // Static "new" outranks the :app segment (React Router
+                  // ranks static paths above dynamic ones).
+                  { path: 'apps/new', element: <RegisterAppPage /> },
                   { path: 'apps/:app', element: <AppDetailPage tab="releases" /> },
                   { path: 'apps/:app/analytics', element: <AppDetailPage tab="analytics" /> },
                   { path: 'apps/:app/settings', element: <AppDetailPage tab="settings" /> },
+                  { path: 'apps/:app/releases/:releaseId', element: <ReleaseDetailPage /> },
                 ],
               },
             ],

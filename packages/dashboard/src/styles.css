@@ -8,108 +8,124 @@
  * first frame is already correct). The chart-* variables feed the SVG charts
  * in components/charts.tsx, which read them via stroke="var(--chart-…)" so
  * the graphs flip with the theme like every other surface.
+ *
+ * Dark values are the approved Stitch design hexes, exact. The design ships
+ * no light variant, so the light values are the re-derived counterpart —
+ * near-white page/surfaces, dark ink, the green accent darkened for
+ * contrast on light fills, and derived edge/soft tones.
  */
 :root {
-  --flota-page: #f8fafc; /* slate-50 */
+  --flota-page: #f5f6f8; /* ink-hex inverted — near-white page */
   --flota-surface: #ffffff;
-  --flota-surface-2: #f1f5f9; /* slate-100 — hover fills, table heads, rows */
-  --flota-edge: #e2e8f0; /* slate-200 */
-  --flota-edge-strong: #cbd5e1; /* slate-300 — inputs, dashed empty states */
-  --flota-ink: #0f172a; /* slate-900 */
-  --flota-ink-2: #475569; /* slate-600 */
-  --flota-ink-3: #64748b; /* slate-500 — secondary text, icons */
-  --flota-accent: #4f46e5; /* indigo-600 */
-  --flota-accent-strong: #4338ca; /* indigo-700 */
-  --flota-accent-soft: #eef2ff; /* indigo-50 */
-  --flota-accent-edge: #818cf8; /* indigo-400 — card hover ring/border */
-  --flota-danger: #dc2626; /* red-600 */
-  --flota-danger-hover: #ef4444; /* red-500 */
-  --flota-danger-soft: #fef2f2; /* red-50 */
-  --flota-danger-edge: #fecaca; /* red-200 */
-  --flota-success: #059669; /* emerald-600 */
-  --flota-success-soft: #ecfdf5; /* emerald-50 */
-  --flota-success-edge: #a7f3d0; /* emerald-200 */
-  --flota-scrim: rgb(15 23 42 / 0.4); /* slate-900/40 modal + drawer overlay */
+  --flota-surface-2: #ececee; /* hover fills, table heads, inputs */
+  --flota-edge: #e1e3e6;
+  --flota-edge-strong: #c9ccd0; /* inputs, dashed empty states */
+  --flota-ink: #1a1c1e;
+  --flota-ink-2: #5c5f63;
+  --flota-ink-3: #797c81; /* secondary text, icons */
+  --flota-accent: #03a751; /* Stitch primary */
+  --flota-accent-strong: #028542; /* darker green — hover + text-safe on light */
+  --flota-accent-soft: #dcf3e4; /* light counterpart of primary-soft */
+  --flota-accent-edge: #7fd6a2; /* card hover ring/border */
+  --flota-accent-contrast: #2a2a2a; /* Stitch on-primary — ink on accent fills */
+  --flota-secondary: #6f6cd8; /* chart series 2, tinted pills (dark: #a3a0f4) */
+  --flota-tertiary: #b8792a; /* avatar initials, step accents (dark: #e7a85b) */
+  --flota-danger: #d24a44; /* dark: #f86f69 */
+  --flota-danger-hover: #b83c37;
+  --flota-danger-soft: #fdecea;
+  --flota-danger-edge: #f2c3c0;
+  --flota-success: #17854a; /* dark: #60cb7c */
+  --flota-success-soft: #e0f4e7;
+  --flota-success-edge: #abe6c0;
+  --flota-warning: #9a6a10; /* design has no light variant — derived dark-amber */
+  --flota-scrim: rgb(16 17 18 / 0.4); /* modal + drawer overlay */
 
-  --flota-badge-draft: #fef3c7; /* amber-100 */
-  --flota-badge-draft-text: #92400e; /* amber-800 */
-  --flota-badge-published: #d1fae5; /* emerald-100 */
-  --flota-badge-published-text: #065f46; /* emerald-800 */
-  --flota-badge-superseded: #f1f5f9; /* slate-100 */
-  --flota-badge-superseded-text: #475569; /* slate-600 */
-  --flota-badge-rolled-back: #ffe4e6; /* rose-100 */
-  --flota-badge-rolled-back-text: #be123c; /* rose-700 */
-  --flota-badge-owner: #ede9fe; /* violet-100 */
-  --flota-badge-owner-text: #5b21b6; /* violet-800 */
-  --flota-badge-admin: #dbeafe; /* blue-100 */
-  --flota-badge-admin-text: #1e40af; /* blue-800 */
-  --flota-badge-member: #f1f5f9; /* slate-100 */
-  --flota-badge-member-text: #475569; /* slate-600 */
-  --flota-badge-host: #e0f2fe; /* sky-100 */
-  --flota-badge-host-text: #0369a1; /* sky-800 */
-  --flota-badge-mini: #f5d0fe; /* fuchsia-100 */
-  --flota-badge-mini-text: #86198f; /* fuchsia-800 */
+  /* Status pills, two design flavors: positive (accent-soft + success text)
+     and neutral (surface-2 + tone text). Semantic names kept so call sites
+     migrate mechanically. */
+  --flota-badge-draft: #ececee; /* neutral */
+  --flota-badge-draft-text: #5c5f63;
+  --flota-badge-published: #dcf3e4; /* positive */
+  --flota-badge-published-text: #146c3c;
+  --flota-badge-superseded: #ececee; /* neutral */
+  --flota-badge-superseded-text: #5c5f63;
+  --flota-badge-rolled-back: #ececee; /* neutral fill, danger tone */
+  --flota-badge-rolled-back-text: #b83c37;
+  --flota-badge-owner: #dcf3e4; /* positive */
+  --flota-badge-owner-text: #146c3c;
+  --flota-badge-admin: #ececee; /* neutral fill, secondary tone */
+  --flota-badge-admin-text: #5754c4;
+  --flota-badge-member: #ececee; /* neutral */
+  --flota-badge-member-text: #5c5f63;
+  --flota-badge-host: #dcf3e4; /* positive */
+  --flota-badge-host-text: #146c3c;
+  --flota-badge-mini: #ececee; /* neutral fill, secondary tone */
+  --flota-badge-mini-text: #5754c4;
 
-  /* Chart palette — same hues as the pre-token hex literals (charts.tsx). */
-  --chart-1: #4f46e5; /* indigo-600 */
-  --chart-2: #0891b2; /* cyan-600 */
-  --chart-3: #d97706; /* amber-600 */
-  --chart-4: #db2777; /* pink-600 */
-  --chart-5: #059669; /* emerald-600 */
-  --chart-grid: #e2e8f0; /* slate-200 */
-  --chart-label: #64748b; /* slate-500 */
+  /* Chart palette — series 1..3 are the design's primary/secondary/danger;
+     4..5 remain for the impossible "more groups" fallback and future series. */
+  --chart-1: #03a751;
+  --chart-2: #6f6cd8;
+  --chart-3: #d24a44;
+  --chart-4: #b8792a;
+  --chart-5: #17854a;
+  --chart-grid: #e1e3e6;
+  --chart-label: #797c81;
 }
 
 .dark {
-  --flota-page: #0b1120; /* slate-950 tuned down */
-  --flota-surface: #1e293b; /* slate-800 */
-  --flota-surface-2: #334155; /* slate-700 */
-  --flota-edge: #334155; /* slate-700 */
-  --flota-edge-strong: #475569; /* slate-600 */
-  --flota-ink: #f1f5f9; /* slate-100 */
-  --flota-ink-2: #cbd5e1; /* slate-300 */
-  --flota-ink-3: #94a3b8; /* slate-400 */
-  --flota-accent: #818cf8; /* indigo-400 — brighter for dark backgrounds */
-  --flota-accent-strong: #a5b4fc; /* indigo-300 */
-  --flota-accent-soft: #312e81; /* indigo-900 */
-  --flota-accent-edge: #6366f1; /* indigo-500 */
-  --flota-danger: #f87171; /* red-400 */
-  --flota-danger-hover: #fca5a5; /* red-300 */
-  --flota-danger-soft: #450a0a; /* red-950 */
-  --flota-danger-edge: #7f1d1d; /* red-900 */
-  --flota-success: #34d399; /* emerald-400 */
-  --flota-success-soft: #022c22; /* emerald-950 */
-  --flota-success-edge: #064e3b; /* emerald-900 */
-  --flota-warning: #fcd34d; /* amber-300 */
-  --flota-scrim: rgb(0 0 0 / 0.6);
+  --flota-page: #101112; /* Stitch background */
+  --flota-surface: #1c1d1e; /* Stitch surface */
+  --flota-surface-2: #252628; /* Stitch surface-2 */
+  --flota-edge: #313336; /* Stitch line */
+  --flota-edge-strong: #3f4246; /* one lighter step of line — inputs, dashed empty states */
+  --flota-ink: #f5f6f8; /* Stitch ink */
+  --flota-ink-2: #a9abaf; /* Stitch ink-2 */
+  --flota-ink-3: #808389; /* derived dimmer tone — no Stitch equivalent */
+  --flota-accent: #03a751; /* Stitch primary */
+  --flota-accent-strong: #028542; /* derived darker green for hover */
+  --flota-accent-soft: #163920; /* Stitch primary-soft */
+  --flota-accent-edge: #05703a; /* derived — card hover ring/border */
+  --flota-accent-contrast: #2a2a2a; /* Stitch on-primary */
+  --flota-secondary: #a3a0f4; /* Stitch secondary */
+  --flota-tertiary: #e7a85b; /* Stitch tertiary */
+  --flota-danger: #f86f69; /* Stitch danger */
+  --flota-danger-hover: #fa8f8b; /* derived lighter */
+  --flota-danger-soft: #3a1c1a; /* derived */
+  --flota-danger-edge: #612d29; /* derived */
+  --flota-success: #60cb7c; /* Stitch success */
+  --flota-success-soft: #1d3a27; /* derived */
+  --flota-success-edge: #2c5c3c; /* derived */
+  --flota-warning: #f5b34c; /* Stitch warning */
+  --flota-scrim: rgb(16 17 18 / 0.8); /* design dialog scrim: background/80 */
 
-  /* Status tones: dim 100-level fills, lift 800-level text. */
-  --flota-badge-draft: #78350f; /* amber-900 */
-  --flota-badge-draft-text: #fde68a; /* amber-200 */
-  --flota-badge-published: #064e3b; /* emerald-900 */
-  --flota-badge-published-text: #a7f3d0; /* emerald-200 */
-  --flota-badge-superseded: #334155; /* slate-700 */
-  --flota-badge-superseded-text: #cbd5e1; /* slate-300 */
-  --flota-badge-rolled-back: #881337; /* rose-900 */
-  --flota-badge-rolled-back-text: #fecdd3; /* rose-200 */
-  --flota-badge-owner: #4c1d95; /* violet-900 */
-  --flota-badge-owner-text: #ddd6fe; /* violet-200 */
-  --flota-badge-admin: #1e3a8a; /* blue-900 */
-  --flota-badge-admin-text: #bfdbfe; /* blue-200 */
-  --flota-badge-member: #334155; /* slate-700 */
-  --flota-badge-member-text: #cbd5e1; /* slate-300 */
-  --flota-badge-host: #075985; /* sky-900 */
-  --flota-badge-host-text: #bae6fd; /* sky-200 */
-  --flota-badge-mini: #701a75; /* fuchsia-900 */
-  --flota-badge-mini-text: #f5d0fe; /* fuchsia-200 */
+  /* Status pills: same two flavors as light, design-exact values. */
+  --flota-badge-draft: #252628; /* neutral */
+  --flota-badge-draft-text: #a9abaf;
+  --flota-badge-published: #163920; /* positive */
+  --flota-badge-published-text: #60cb7c;
+  --flota-badge-superseded: #252628; /* neutral */
+  --flota-badge-superseded-text: #a9abaf;
+  --flota-badge-rolled-back: #252628; /* neutral fill, danger tone */
+  --flota-badge-rolled-back-text: #f86f69;
+  --flota-badge-owner: #163920; /* positive */
+  --flota-badge-owner-text: #60cb7c;
+  --flota-badge-admin: #252628; /* neutral fill, secondary tone */
+  --flota-badge-admin-text: #a3a0f4;
+  --flota-badge-member: #252628; /* neutral */
+  --flota-badge-member-text: #a9abaf;
+  --flota-badge-host: #163920; /* positive */
+  --flota-badge-host-text: #60cb7c;
+  --flota-badge-mini: #252628; /* neutral fill, secondary tone */
+  --flota-badge-mini-text: #a3a0f4;
 
-  --chart-1: #a5b4fc; /* indigo-300 */
-  --chart-2: #67e8f9; /* cyan-300 */
-  --chart-3: #fcd34d; /* amber-300 */
-  --chart-4: #f9a8d4; /* pink-300 */
-  --chart-5: #6ee7b7; /* emerald-300 */
-  --chart-grid: #334155; /* slate-700 */
-  --chart-label: #94a3b8; /* slate-400 */
+  --chart-1: #03a751; /* primary */
+  --chart-2: #a3a0f4; /* secondary */
+  --chart-3: #f86f69; /* danger */
+  --chart-4: #e7a85b; /* tertiary */
+  --chart-5: #60cb7c; /* success */
+  --chart-grid: #313336;
+  --chart-label: #a9abaf;
 }
 
 /*

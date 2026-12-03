@@ -53,8 +53,8 @@ describe('route table', () => {
 
   it('serves the public landing at / (no shell, no auth)', () => {
     renderAt('/');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ship React Native updates');
-    expect(screen.getByRole('link', { name: /Create an account/ })).toHaveAttribute('href', '/register');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ship React Native Micro-Apps');
+    expect(screen.getAllByRole('link', { name: 'Get Started' })[0]).toHaveAttribute('href', '/register');
     expect(screen.queryByTestId('sidebar')).not.toBeInTheDocument();
   });
 
@@ -73,15 +73,25 @@ describe('route table', () => {
     const acme = org('acme', 'Acme');
     vi.mocked(orgService.list).mockResolvedValue([acme]);
     renderAt('/acme/overview', [{ org: acme, role: 'member' }]);
-    expect(await screen.findByText('Get started')).toBeInTheDocument();
+    // Get-started design: action card headline + checklist tiles, with the
+    // CTA linking to the dedicated Register App page.
+    expect(await screen.findByRole('heading', { name: 'No apps registered' })).toBeInTheDocument();
     expect(screen.getByTestId('onboarding-step-create-app')).toHaveAttribute('data-done', 'false');
+    expect(screen.getByRole('link', { name: 'Register app' })).toHaveAttribute('href', '/acme/apps/new');
+  });
+
+  it('renders the register-app page at /:org/apps/new (static segment wins over :app)', async () => {
+    const acme = org('acme', 'Acme');
+    vi.mocked(orgService.list).mockResolvedValue([acme]);
+    renderAt('/acme/apps/new', [{ org: acme, role: 'member' }]);
+    expect(await screen.findByRole('heading', { name: 'Register a new app' })).toBeInTheDocument();
   });
 
   it('keeps the public landing at / for authenticated users too', () => {
     const acme = org('acme', 'Acme');
     vi.mocked(orgService.list).mockResolvedValue([acme]);
     renderAt('/', [{ org: acme, role: 'member' }]);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ship React Native updates');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ship React Native Micro-Apps');
     expect(screen.queryByTestId('sidebar')).not.toBeInTheDocument();
   });
 
