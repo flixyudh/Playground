@@ -439,7 +439,7 @@ export function ReleaseDetailPage() {
         </Alert>
       ) : null}
       {provenance ? (
-        <p data-testid="detail-provenance" className="text-[13px] text-ink-2">Promoted from {provenance}</p>
+        <p data-testid="detail-provenance" className="text-body-sm text-ink-2">Promoted from {provenance}</p>
       ) : null}
       <LineageStrip releases={releases} release={release} />
 
@@ -455,7 +455,7 @@ export function ReleaseDetailPage() {
             value={
               manifestArtifact ? (
                 <span className="inline-flex items-center gap-2">
-                  <code data-testid="release-sha" className="break-all rounded-sm border border-edge bg-surface-2 px-2 py-1 font-mono text-[13px] text-ink-2">
+                  <code data-testid="release-sha" className="break-all rounded-sm border border-edge bg-surface-2 px-2 py-1 font-mono text-body-sm text-ink-2">
                     {manifestArtifact.sha256}
                   </code>
                   <CopyButton text={manifestArtifact.sha256} label="Copy integrity SHA-256" />
@@ -469,7 +469,7 @@ export function ReleaseDetailPage() {
             label="Bundle size"
             value={
               <span data-testid="release-size" className="inline-flex items-center gap-2">
-                <span className="font-mono text-[13px] tabular-nums">{formatBytes(currentBytes)}</span>
+                <span className="font-mono text-body-sm tabular-nums">{formatBytes(currentBytes)}</span>
                 {budget != null ? (
                   <Pill tone={overBudget ? 'danger' : 'positive'}>{overBudget ? 'over budget' : 'within budget'}</Pill>
                 ) : null}
@@ -494,10 +494,10 @@ export function ReleaseDetailPage() {
             {d.artifacts.map((a) => (
               <li key={a.id} data-testid="artifact-row" className="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="font-mono text-[13px] break-all text-ink">{a.s3_key.split('/').pop()}</span>
+                  <span className="font-mono text-body-sm break-all text-ink">{a.s3_key.split('/').pop()}</span>
                   <Badge value={a.kind} />
                 </div>
-                <div className="flex items-center gap-3 text-[13px] text-ink-2">
+                <div className="flex items-center gap-3 text-body-sm text-ink-2">
                   <span className="hidden font-mono sm:inline">{a.sha256.slice(0, 12)}…</span>
                   <span className="font-mono tabular-nums">{formatBytes(a.size_bytes)}</span>
                 </div>
