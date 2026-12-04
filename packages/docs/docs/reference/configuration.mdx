@@ -1,5 +1,6 @@
 ---
-title: Configuration and environment variables
+title: Configuration
+sidebar_position: 17
 ---
 
 # Configuration and environment variables
@@ -39,7 +40,8 @@ below are the complete audited set.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `FLOTA_JWT_SECRET` | `dev-only-secret-change-me` | session JWT signing — **change for anything non-local** |
+| `FLOTA_JWT_SECRET` | `dev-only-secret-change-me` | session JWT signing — **change for anything non-local**; in `FLOTA_ENV=production` a 32-character minimum is **enforced at boot** |
+| `FLOTA_ENV` | `development` | `production` switches on the stricter boot checks (JWT-secret length) |
 | `FLOTA_RESOLVE_CACHE_SEC` | `60` | server-side resolve cache max-age (the device contract's `cache.maxAgeSec`) |
 
 ## Mail (SMTP)
@@ -66,9 +68,9 @@ including the action links. That is the intended local-development mode.
 - Dashboard-only build variable: `PUBLIC_API_BASE_URL` overrides the API base
   the dashboard bundle talks to (default: same-origin `/api/v1`).
 - CLI: `FLOTA_TOKEN` (bearer per invocation) and `FLOTA_CONFIG_DIR`
-  (config location) — see the [CLI reference](/reference/cli).
+  (config location) — see the [CLI reference](/cli).
 
 ## See also
 
-- [Quickstart](/quickstart) — the zero-config path
-- [Self-hosting behind Caddy](/guides/self-hosting-caddy) — the production values of these variables
+- [Run it](/run-it) — the zero-config path
+- [Self-hosting behind Caddy](/self-hosting-caddy) — the production values of these variables

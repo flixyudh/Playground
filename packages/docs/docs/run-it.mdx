@@ -1,0 +1,62 @@
+---
+title: Run it
+sidebar_position: 18
+---
+
+# Run it
+
+One page, start to serving. Prerequisites: **Docker** with Compose v2,
+**Node 20+**, **pnpm 9+** (`corepack enable`), Go 1.24+ only if you want to
+run the server on the host.
+
+## 1. Start the stack
+
+```sh
+git clone https://github.com/flixyudh/Playground && cd Playground
+pnpm install
+docker compose up -d          # postgres + rustfs + server (migrations run on boot)
+```
+
+Watch it come up: `docker compose logs -f server` — ready when migrations
+finish and the listener starts on `:8080`.
+
+## 2. Seed demo data (optional but useful)
+
+```sh
+pnpm seed:demo    # org, users, app, releases — logins printed at the end
+```
+
+## 3. The URLs
+
+| Surface | URL |
+|---|---|
+| API | `http://localhost:8080` (`/healthz` is the smoke test) |
+| Dashboard (dev) | `pnpm --filter dashboard dev` → `http://localhost:3000` |
+| Docs (dev) | `pnpm --filter docs start` → `http://localhost:3001` (port may differ if 3000 is taken) |
+
+Email (verification, invitations, resets) uses the **log transport** with no
+SMTP configured — the links appear in `docker compose logs server`.
+
+## 4. Stop / reset
+
+```sh
+docker compose down           # stop; data persists in volumes
+docker compose down -v        # stop and wipe (postgres + rustfs start empty)
+```
+
+## 5. Running the server on the host (optional)
+
+Instead of the compose server: `pnpm go:run` with `FLOTA_DATABASE_URL` and
+the S3 vars pointed at the compose postgres/rustfs — every variable and
+default is on the [Configuration](/reference/configuration) page.
+
+## Where to go next
+
+The three ways to use a running stack:
+
+- [Dashboard](/dashboard) — the screens, one how-to per tab
+- [CLI](/cli) — the `flota` command manual
+- [SDK](/ts-sdk) — integrate resolution into a host app
+
+For production deploys behind HTTPS, see
+[Self-hosting behind Caddy](/self-hosting-caddy).

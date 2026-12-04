@@ -1,0 +1,99 @@
+---
+title: Channels and rollouts
+sidebar_position: 8
+---
+
+# Channels and rollouts
+
+Channels are managed per app (in the app's **Settings** tab) and viewed
+org-wide (the channels page). Staged rollouts are a channel property.
+
+## Channels in app settings
+
+The Settings tab's **Channels** card lists every channel of the app with
+sortable headers (channel, environment, target release, rollout; "no target
+yet" rows sort last):
+
+| Column | Shows |
+|---|---|
+| Channel | name |
+| Environment | environment badge; custom channels get a neutral "custom channel" badge |
+| Target release | the current target's version and date, or "no target yet" |
+| Rollout | the rollout control (below) |
+| | **History** button per row |
+
+**Add channel** is a small form by name. The reserved environment names
+(`staging`, `beta`, `production`) are **rejected** — they already exist, and
+new channels cannot claim them.
+
+Empty text: "No channels — publishing creates the release's channel
+automatically."
+
+### The rollout control
+
+Each channel row has an inline **slider, 0–100**, with a live percentage
+readout and a cohort-state line:
+
+- **0%** — "dark launch — pointer set, no device resolves it"
+- **100%** — "full — every device resolves the target"
+- **In between** — "partial — {`{n}`}% of devices get the target, the rest keep
+  the previous release"
+
+Three behaviors worth knowing:
+
+- **Commit-on-release.** The value commits only when you let go of the
+  slider (pointer-up / key-up) and only when it changed — dragging around
+  does not spam the API.
+- **The server buckets devices.** The control relays the percentage; which
+  devices are in or out of the cohort is decided server-side and stays
+  stable per device.
+- **One-way in v1.** You can raise or lower the number, but there is no
+  auto-halt and no force flag.
+
+### The history drawer
+
+**History** opens a per-channel drawer with the channel's event record,
+newest first: event-type badge (`targeted`, `promoted`, `published`,
+`rolled_back`), the release version, the actor (name or email), and the
+time. This is the audit trail for "how did production get to 1.4.2?"
+
+- Loading: a spinner. Errors: an alert with a **Retry** button.
+- Empty: "No recorded history — events are recorded from the first publish,
+  promote, rollback, or retarget after channel history shipped. Older
+  channels have none."
+
+## The org-wide channels page (`/{org}/channels`)
+
+A read-only table of **every channel across every app** — per-app management
+(stretching a rollout, reading history) stays in app settings. Each row: the
+channel name with a link to its owning app, an environment pill (custom =
+positive), a rollout progress bar with tone by percentage (full = accent,
+partial = warning, 0% = dim), and the current release version or "no target
+yet".
+
+Two filters, both pure client-side:
+
+- An environment chip group (All Environments / staging / beta /
+  production) — each environment keeps its same-named channel per app.
+- A search input matching channel name, app name/slug, or target version.
+
+Empty distinguishes "No channels match" (filtered/searched) from "No
+channels yet" with the hint "every app starts with staging, beta, and
+production".
+
+### Create channel dialog
+
+**Create channel** asks for a channel slug and the owning app, then reuses
+the per-app create endpoint (reserved names rejected server-side). With zero
+apps the dialog degrades honestly: "Register an app first — channels belong
+to apps." Submit stays disabled until both fields are chosen.
+
+## What a rollout does to devices
+
+While a channel's rollout is active (below 100%), each
+[resolve](/reference/resolve-contract) response carries a `rollout` object:
+`{ percentage, in_cohort }`. In-cohort devices resolve the target release;
+everyone else resolves the channel's previous servable release — they never
+404. At 0% and 100% the field is absent. See
+[Staged rollouts on the CLI side](/cli#channels) for the same operations
+from a terminal.

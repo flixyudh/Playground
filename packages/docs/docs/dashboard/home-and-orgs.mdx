@@ -1,0 +1,58 @@
+---
+title: Home and orgs
+sidebar_position: 3
+---
+
+# Dashboard home and orgs
+
+## Dashboard home (`/overview`)
+
+The home screen lists your organizations and the apps of your first org.
+
+- **With no orgs** you get an empty state ("No organizations yet") and a
+  **Create an organization** button opening the create-org modal.
+- **With orgs** you get a page header with a **New organization** button and
+  a grid of app cards (avatar, name, kind, slug) for your first org. An org
+  with zero apps shows an empty state pointing you at that org instead.
+
+### Create-org modal
+
+Fields: **Name** (required) and an optional **Slug** — when omitted it is
+derived from the name. On success the org list refreshes, your memberships
+re-fetch, and you land on the new org's overview. Errors show in an alert.
+
+## Org overview (`/{org}/overview`)
+
+The org's landing screen inside the shell. Three stat tiles across the top:
+
+| Tile | Shows | Notes |
+|---|---|---|
+| Members | member count | links to [Members](/dashboard/members-and-roles) |
+| Apps | app count | |
+| Pending invitations | invitation count | shows "…" while its own query is in flight — the only tile that loads separately |
+
+Below the tiles:
+
+- **First run (no apps yet):** the **onboarding checklist** replaces the app
+  grid (below).
+- **With apps:** a grid of app cards linking to each app's detail page, with
+  a kind pill and the bundle id / min host version as subtitle.
+
+Loading shows a spinner; an org error (for example, you are no longer a
+member) shows a red alert.
+
+## The onboarding checklist
+
+A first-run card ("No apps registered" + **Register app** CTA) with four
+steps and a "N/4 done" progress line:
+
+1. **Register your first app** — done as soon as any app exists.
+2. **Upload your first release** — done when your first app has any release.
+3. **Create a custom channel** — done when a channel outside
+   `staging`/`beta`/`production` exists.
+4. **Run a resolve check** — done when any device has been seen.
+
+Each step is a tile linking to where you do it (apps, releases, channels,
+devices). Progress derives from live query state — the checklist can never
+claim progress the API has not confirmed. Completing a step clears its tile
+automatically; there is nothing to mark off by hand.

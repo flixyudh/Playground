@@ -1,0 +1,55 @@
+---
+title: Members and roles
+sidebar_position: 4
+---
+
+# Members and roles
+
+The members screen (`/{org}/members`) has two sections: the members table and
+pending invitations.
+
+## The members table
+
+One row per member: an initials avatar, name and email, the role, and a
+**Remove** action.
+
+- **Role** renders as a tinted pill that is actually an inline select —
+  picking `owner`, `admin`, or `member` changes the role immediately. There
+  is no separate save step.
+- **Remove** is hidden on owner rows — owners cannot be removed from the
+  members screen.
+
+### What roles actually do
+
+Be honest with yourself here: roles are **display-only**. Any member of an
+org can do everything in it — register apps, publish releases, manage
+members, mint tokens, change roles. Membership is the access boundary; there
+is no role-gated UI or API behavior. The tiering still matters socially
+(owners cannot be demoted or removed by non-owners), and it may gate things
+again later, but today no action keys off the role value.
+
+## Pending invitations
+
+Below the table: pending invitations with email, role, and how long until
+each expires. Empty text: "No pending invitations."
+
+### The invite modal
+
+**Invite** opens a modal with an email field and a role select
+(member/admin/owner). On success the invitations list refreshes and a
+success alert reminds you where the accept link went: **the server log**
+(dev transport) — invitations are not emailed in a local stack.
+
+## Adding someone who already has an account
+
+The invite flow works for them too — acceptance attaches the org to their
+existing membership. If you script this instead, the REST route is
+`POST /orgs/:slug/members` (see the
+[REST API](/reference/rest-api#members--invitations)); the CLI equivalent is
+`flota org members add` ([CLI](/cli#orgs-members-invitations)).
+
+## Errors and loading
+
+Both sections load independently: a spinner per section while in flight, and
+role changes or removals that fail show a red alert without disturbing the
+table.

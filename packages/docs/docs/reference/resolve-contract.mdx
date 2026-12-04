@@ -1,20 +1,22 @@
 ---
 title: The resolve contract
+sidebar_position: 16
 ---
 
 # The resolve contract
 
-Every device — a React Native host, a Go daemon, a curl in a smoke test —
+Every device — a React Native host, a script, a curl in a smoke test —
 learns what to run through one endpoint:
 
 ```
-GET /device/v1/resolve?app=<slug>&channel=<name>&platform=ios|android&runtime=jsc|hermes
+GET /device/v1/resolve?app=<slug>&channel=<name>&platform=ios|android&runtime=jsc|hermes&hostVersion=<semver>&deviceId=<uuid>
 Header: X-FloTA-App-Key: <device key>
 ```
 
 A **200** answers with a JSON contract; a **404** is a *resolve miss* (no
-servable release matches); a **401** means the key is unknown or the app does
-not match it.
+servable release matches — the server records a `resolve_miss` event); a
+**401** means the key is unknown or the app does not match it; a **409**
+means incompatibility (below).
 
 ## The response
 
@@ -40,19 +42,20 @@ URL itself, persist the contract and re-resolve.
 
 ### `integrity.sha256`
 
-The hex-encoded SHA-256 the fetched artifact must match. The SDKs verify
-**before** handing bytes to the caller (`IntegrityMismatchError` /
-`*sdk.IntegrityError` on mismatch). Skip verification only if you verify the
-bytes another way — the field exists so a tampered or truncated download
-fails loudly instead of loading.
+The hex-encoded SHA-256 the fetched artifact must match. The SDK verifies
+**before** handing bytes to the caller (`IntegrityMismatchError` on
+mismatch). Skip verification only if you verify the bytes another way — the
+field exists so a tampered or truncated download fails loudly instead of
+loading.
 
 ### `cache.maxAgeSec`
 
-The server-controlled device cache policy — how long the resolve response may
-be reused without re-resolving. Server default: 60s
-(`FLOTA_RESOLVE_CACHE_SEC`). SDK-side TTLs (the Go client's `ResolveTTL`,
-default 5m) govern how the *client* treats its own cache; the response's
-`maxAgeSec` is the server's word on staleness, and devices should respect it.
+The server-controlled device cache policy — how long the resolve response
+may be reused without re-resolving. Server default: 60s
+(`FLOTA_RESOLVE_CACHE_SEC`). **The TypeScript SDK does not enforce this
+TTL** — it serves a persisted last-good response offline indefinitely; treat
+`maxAgeSec` as guidance if your host implements its own expiry (see the
+[SDK cache section](/ts-sdk#the-ttl-story-honestly)).
 
 ### `rollout` (optional)
 
@@ -65,17 +68,35 @@ Present **only while a staged rollout is active** (`percentage` < 100):
 
 Absent at 100% and 0% — no gating, plain servable-release resolve.
 
+## The 409 — incompatible release
+
+A release can be incompatible with the asking device: a platform/runtime
+mismatch, or a host on a semver below the app's `min_host_version`. The
+server refuses with **409** and names the failed constraint:
+
+```json
+{ "error": "incompatible release", "constraint": "host_version" }
+```
+
+The SDK's static `DeviceClient.constraintOf` extracts that constraint — the
+documented flow is to fall back to the cached resolve on a 409 (see the
+[SDK device section](/ts-sdk#the-409-fall-back-to-cached-flow)). The server
+also accepts optional `hostVersion` (checked against `min_host_version`) and
+`deviceId` (stabilizes rollout cohort membership) query parameters.
+
 ## Semantics that hold everywhere
 
 1. **A miss is a 404, not an empty 200.** There is no sentinel response —
    clients branch on the status code and decide what a miss means (record
-   `resolve_miss`, fall back to a bundled mini-app).
+   `resolve_miss`, fall back to a bundled mini-app). Note the server
+   already records the `resolve_miss` on the 404 — an SDK reporter that also
+   tracks it manually would double-count.
 2. **Server verdicts are never cached away.** 401/404/409 propagate to the
    caller even when a cached response exists; only *network failures* fall
    back to the last-good cache.
 3. **Cohort membership is stable per device.** A device stays in the same
-   cohort at a fixed percentage; flipping versions between launches does not
-   happen.
+   cohort at a fixed percentage; flipping versions between launches does
+   not happen. Send a stable `deviceId` to guarantee it.
 4. **The channel decides.** The response reflects what the channel points at
    *now* — promote/rollback/rollout change resolves server-side with no
    device-side release knowledge.
@@ -93,6 +114,6 @@ and `GET /device/v1/bundles/*key` (fetch a stored bundle by object key).
 
 ## See also
 
-- [Staged rollouts](/guides/staged-rollouts) — the rollout object in operation
-- [TS SDK reference](/reference/ts-sdk) — the client that implements this contract
+- [Channels & rollouts](/dashboard/channels-and-rollouts) — the rollout object in operation
+- [TS SDK](/ts-sdk) — the client that implements this contract
 - [Configuration](/reference/configuration) — `FLOTA_RESOLVE_CACHE_SEC` and friends

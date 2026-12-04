@@ -1,19 +1,17 @@
 ---
 title: Reference overview
 slug: /category/reference
+sidebar_position: 15
 ---
 
 # Reference
 
-Complete, normative documentation:
+Normative documentation — the contracts and configuration behind the
+[Dashboard](/dashboard), [CLI](/cli), and [SDK](/ts-sdk) guides:
 
-- [REST API](/reference/rest-api) — every endpoint, backed by the OpenAPI
-  spec the server serves at `/swagger`.
-- [TypeScript SDK](/reference/ts-sdk) — `@flota/sdk`, the browser/Node
-  client: server surface and the Re.Pack device runtime.
-- [CLI reference](/reference/cli) — every command and flag of the
-  `flota` binary.
+- [REST API](/reference/rest-api) — every endpoint with auth models, bodies,
+  response shapes, error codes, and lifecycle semantics.
 - [Resolve contract](/reference/resolve-contract) — the wire contract
-  devices resolve against: entry, integrity, cache, rollout.
+  devices resolve against: entry, integrity, cache, rollout, 409.
 - [Configuration](/reference/configuration) — every `FLOTA_*` environment
   variable and its default.

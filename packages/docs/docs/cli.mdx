@@ -1,0 +1,313 @@
+---
+title: The flota CLI
+sidebar_position: 13
+---
+
+# The `flota` CLI
+
+The `flota` CLI (`packages/cli`) is a command-line client over the FLOTA
+REST API — every command maps onto one or more
+[endpoints](/reference/rest-api). It runs on **Node ≥ 18** (session-cookie
+capture uses `getSetCookie`, which needs Node 18.14+).
+
+```sh
+pnpm build                                   # builds @flota/sdk, then the CLI
+node packages/cli/dist/bin/flota.js --help   # or: pnpm link --global, then `flota`
+```
+
+This page is the complete manual: global options, credentials and config,
+the exit-code contract, then every command group with a worked example per
+workflow.
+
+## Global options
+
+Applied to every command:
+
+| Flag | Default | Behavior |
+|---|---|---|
+| `--json` | off | machine-readable JSON output — raw API responses, no progress lines |
+| `--page <n>` | `0` | page of table output; tables show 20 rows per page and print `showing X/Y — use --page for more` when more exist |
+| `--server <url>` | stored server URL | overrides the configured server URL for this invocation |
+
+Most org-scoped commands also accept `--org <slug>`; without it the CLI uses
+its current org (set by `org create` / `org switch`).
+
+## Credentials and config
+
+Where the CLI looks for credentials, in order — the first match wins:
+
+1. **`FLOTA_TOKEN`** environment variable — wins over stored credentials so
+   CI can override per invocation.
+2. The **stored API token** (from `login --token`).
+3. The **stored session** (from an email login).
+
+With none of them, commands fail fast with exit code 2:
+`Not signed in. Run 'flota login' first.`
+
+Storage details:
+
+- Config lives at `~/.flota/config` (JSON, written with mode `0600`);
+  `FLOTA_CONFIG_DIR` moves it.
+- A **corrupted config surfaces as an error** — it is never silently reset.
+- Tokens are never echoed back to the terminal.
+- Server URL: `--server` flag → stored `serverUrl` → default
+  `http://localhost:8080`.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | success — **including** declining a destructive confirmation ("cancelled — nothing changed" is a clean outcome, not an error) |
+| `1` | any error: API errors, validation failures, cancelled prompts, and `watch` timeouts |
+| `2` | not signed in — 401 from the server or no credentials stored |
+
+API errors render human messages per status: 401 suggests `flota login`,
+403 says to ask an org admin for the role (roles are display-only, so this
+means membership), 404 suggests checking the org/app slug, 409 explains the
+conflicting state.
+
+## Login: three ways
+
+```sh
+# 1. Interactive — prompts for server URL, email, and (masked) password:
+flota login
+
+# 2. Non-interactive email login for scripts:
+flota login --email you@example.com --password-stdin < pw.txt
+
+# 3. Token login for CI — bare flag or explicit value:
+flota login --token            # token read from FLOTA_TOKEN if set
+flota login --token <token>    # explicit value wins over FLOTA_TOKEN
+```
+
+- Email login verifies the credentials against
+  `POST /api/v1/auth/login` and persists the session cookies plus the server
+  URL.
+- Token login verifies the token with a real `GET /me` call, then persists
+  it as the credential **and clears any stored session**.
+- `FLOTA_TOKEN` set (even without the flag) also selects token mode.
+- `flota logout` clears local credentials even if the server call fails.
+- `flota whoami` prints your identity and orgs (`*` marks the current org):
+  ```sh
+  $ flota whoami
+  signed in as demo@flota.local (Demo User)
+    demo-org  owner *
+    (* current org)
+  ```
+
+## Orgs, members, invitations
+
+```sh
+flota org list                          # your orgs, with role and current marker
+flota org create "My Org"               # --slug <slug> optional; becomes the current org
+flota org switch <slug>                 # verifies membership first, then sets current
+```
+
+`org create` makes the new org the CLI's **current org** — convenient for
+the register-app-and-publish flow that follows. `org switch` confirms with
+the member count and your role; switching only records the slug locally —
+the server re-checks membership on every request.
+
+```sh
+flota org members list                            # userId, email, name, role
+flota org members add dev@example.com --role admin # existing users; role default: member
+flota org members set-role <userId> member
+flota org members remove <userId>
+
+flota org invitations list                        # email, role, status, expiry (pending only)
+flota org invitations create dev@example.com --role member
+```
+
+`members add` works only for **existing** users — someone who has never
+signed up needs an **invitation** instead. The accept link arrives in the
+server log in a local stack (dev transport), not by email. Roles are
+display-only; `--role` validates against `owner|admin|member`.
+
+## Apps and device keys
+
+```sh
+flota app list                                  # slug, name, kind, bundle id
+flota app register "My Host" \
+  --kind host \
+  --bundle-id com.example.host \
+  --min-host-version 1.0.0                       # --slug optional; --kind default: mini
+flota app device-key my-host                     # mint (rotate) the device key
+```
+
+`app register` provisions the app's three environment channels
+(`staging`, `beta`, `production`) server-side. `app device-key` prints the
+plaintext key **exactly once** — running it again rotates the key and the
+old one stops working.
+
+## API tokens
+
+```sh
+flota token create ci-release-bot    # plaintext + prefix shown exactly once
+flota token list                     # id, name, prefix, status, last used
+flota token revoke <id>              # immediate — next request with it 401s
+```
+
+## The release lifecycle (end to end)
+
+The full workflow — upload a draft, publish it, watch it, promote it,
+compare, then roll back or clean up:
+
+### 1. Upload a draft
+
+```sh
+flota releases upload my-host \
+  --release-version 1.0.0 \
+  --platform ios \
+  --runtime jsc \
+  --files ./dist/mf-manifest.json,./dist/my-host.container.bundle \
+  --yes
+```
+
+- The **app argument is required** — interactive app picking is not part of
+  this release.
+- Non-interactive mode requires **all four** of `--release-version`,
+  `--platform` (`ios|android`), `--runtime` (`hermes|jsc`), and `--files`
+  together; otherwise the command falls back to interactive prompts.
+  `--channel` defaults to `production` (any channel name works).
+- Every file is `stat`-ed **before any draft exists** — a missing file fails
+  fast. Artifact kind is guessed from the filename (`mf-manifest.json` /
+  `manifest.json` → manifest; `.container`/`.bundle` → container; `.chunk`
+  → chunk; else asset).
+- Progress prints `▸ draft`, `▸ upload`, `▸ complete` as it goes (suppressed
+  by `--json`), with each file's size and hex SHA-256. The bytes go to
+  presigned PUTs on the object store — never through the API.
+- Output ends with `draft <id> accepted — all artifacts stored` (or
+  `storage verification pending`).
+- **Publish gate.** Without `--yes` the command asks `Publish <version>?` —
+  answering yes publishes immediately; answering no leaves the draft and
+  prints the `releases publish` command to run later. Declining exits `0`.
+
+### 2. Publish (separately, when you chose the draft path)
+
+```sh
+flota releases publish <id>    # makes the release servable on its channel
+```
+
+This calls **only** the publish endpoint — it does not run complete-upload
+for you (that already happened inside the upload flow).
+
+### 3. Watch until terminal
+
+```sh
+flota releases watch <id>                          # defaults: 2s interval, 5m timeout
+flota releases watch <id> --interval 1000 --timeout 60000
+```
+
+Polls the release status, printing each change, until a **terminal** state:
+`published`, `superseded`, `rolled_back`, or `deleted`. `--interval` has a
+500 ms floor; the timeout (default 300000 ms) exits `1` with
+`watch timed out after <ms>ms — release <id> is still '<status>'`. A release
+that is already terminal exits `0` on the first poll.
+
+### 4. Inspect and compare
+
+```sh
+flota releases list my-host               # newest first
+flota releases list my-host --env beta    # client-side filter — ANY channel name, custom included
+flota releases show <id>                  # release + artifact table (file, kind, size, sha256)
+flota releases diff <idA> <idB>           # computed client-side from two fetches
+```
+
+`releases diff` compares artifacts by filename and reports `added`,
+`removed`, `changed` (sha256 differs, with a byte delta), and `unchanged` —
+plus a summary header `diff <idA> (vA) → <idB> (vB)`.
+
+### 5. Promote up the ladder
+
+```sh
+flota releases promote <id> my-host --to beta       # staging → beta → production
+```
+
+- The **app argument is required** (`flota releases promote <id> <app>
+  --to <env>`), and so is `--to` — one of `staging`, `beta`, `production`.
+- **Forward-only**: same-environment is refused (`already on <env>`) and
+  backward promotes are refused — `rollback` is the backward path. The CLI
+  checks first for a better message; the server stays authoritative.
+- Success shows the lineage: `promoted 1.0.0 (<oldId>) → beta as <newId>
+  (promoted from <oldId>)` — promote creates a **new release row sharing
+  the source artifacts**, no bytes re-uploaded.
+
+### 6. Roll back or clean up
+
+```sh
+flota releases rollback <id>    # confirm unless --yes; channel re-points immediately
+flota releases delete <id>      # drafts only; confirm unless --yes
+```
+
+Rollback is metadata-only — objects are never deleted, and the release row
+stays in history as `rolled_back`. Declining either confirmation exits `0`
+with "cancelled — nothing changed". `delete` refuses published releases
+(drafts only — the server enforces it too).
+
+## Channels
+
+```sh
+flota channels list my-host                       # name, target release, rollout %
+flota channels assign my-host <releaseId> --channel canary --yes
+flota channels rollout my-host production --percent 10
+```
+
+### `channels assign`
+
+There is **no direct channel re-point endpoint** — assign works by publish
+or rollback underneath:
+
+- A **draft** target is published first; the channel then targets it.
+- A **published/superseded** target is reached by rolling back the release
+  currently on the channel — which re-points to the **prior published**
+  release. That is the requested target only when the two are **directly
+  adjacent** in the channel's history; if the rollback lands elsewhere the
+  CLI says so and tells you to verify:
+  `rollback landed on <id>, not <releaseId> — verify with 'flota releases list --org <org>'`.
+- No published release on the channel yet → error: publish onto it instead.
+
+### `channels rollout`
+
+`--percent` is an integer 0–100, default **100**. There is **no `--yes`
+flag** — this command never asks. The server buckets devices; the CLI
+reports the resulting state:
+
+- `0%` → "dark launch — the pointer is set but no device resolves it"
+- `100%` → "full rollout — every device resolves the target"
+- otherwise → "partial — in-cohort devices get the target, the rest keep
+  the previous release"
+
+## Analytics
+
+```sh
+flota analytics open my-host \
+  --group-by day \
+  --by release \
+  --from 2026-11-28T00:00:00Z --to 2026-12-04T00:00:00Z
+```
+
+- **Metric** (required) is one of **`open`, `download`, `install`,
+  `rollback`, `resolve_miss`** — nothing else.
+- `--group-by` is `hour|day`; `--by` is `release|platform|version`.
+- Output: a `BUCKET GROUP COUNT` table (or raw rows with `--json`).
+
+Note there is no size-budget command anywhere in the CLI — budgets are a
+[dashboard](/dashboard/size-budgets) and
+[REST API](/reference/rest-api#apps) surface.
+
+## Troubleshooting
+
+| Message | Meaning |
+|---|---|
+| `Not signed in (…). Run 'flota login' first.` | no credentials — or a 401 came back (exit 2) |
+| `Not allowed (…). Ask an org admin for the role this action needs.` | 403 — you are not a member of that org |
+| `Not found (…). Check the org/app slug and that you are a member.` | 404 |
+| `Conflict (…). The resource is in a state that forbids this` | 409 — e.g. promoting backward, deleting a published release |
+| `Request failed: <status> — <msg>` | any other non-2xx |
+| `watch timed out after …` | the release never reached a terminal state within `--timeout` (exit 1) |
+| `cancelled` | you answered a prompt with Ctrl-C (exit 1) |
+
+## See also
+
+- [REST API](/reference/rest-api) — the endpoints behind every command
+- [TS SDK](/ts-sdk) — the same surface programmatically
