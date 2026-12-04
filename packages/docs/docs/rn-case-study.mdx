@@ -1,0 +1,267 @@
+---
+title: Case study — a React Native CLI app on FLOTA
+sidebar_position: 5
+---
+
+# Case study — a React Native CLI app on FLOTA
+
+Farline is a ferry-booking app built from a bare React Native CLI template.
+Its seat-map explorer — the interactive deck plan with live availability —
+ships as a federated mini-app so the booking host stays lean and the seat-map
+team can ship on its own schedule. The host runs Re.Pack 5 in pure-runtime
+Module Federation mode; FLOTA publishes the seat-map container, stages its
+rollouts, and tells each device which version to load.
+
+This page walks one release — **seatmap 2.4.0 for iOS** — through all three
+FLOTA surfaces: the CLI that publishes it, the dashboard that stages its
+rollout, and the SDK inside the host that resolves and loads it. Every
+command, route, and export below is real; see the [CLI](/cli) and
+[SDK](/ts-sdk) references for the full surface.
+
+## The host project
+
+A bare React Native CLI app (no Expo), with Re.Pack 5 and the Module
+Federation runtime as the only build-level dependencies:
+
+```json
+{
+  "dependencies": {
+    "@callstack/repack": "^5.4.4",
+    "@module-federation/enhanced": "^2.9.4",
+    "@module-federation/runtime": "^2.9.4",
+    "@react-navigation/bottom-tabs": "^7.22.0",
+    "@react-navigation/core": "^7.25.0",
+    "@react-navigation/native": "^7.5.2",
+    "@react-navigation/native-stack": "^7.21.1",
+    "react": "19.3.1",
+    "react-native": "0.88.1",
+    "react-native-mmkv": "^4.3.2"
+  }
+}
+```
+
+Not shown in the excerpt: `@flota/sdk` itself, which Farline consumes from
+its monorepo workspace. `react-native-mmkv` backs the SDK's persistent
+resolve cache — a tiny adapter bridges its synchronous API to the storage
+interface the SDK expects (the Storage adapter, below).
+
+The webpack side follows the Re.Pack 5 pure-runtime setup: the host's
+`webpack.config.mjs` wires Re.Pack's plugin and `@module-federation/enhanced`'s
+Module Federation plugin, with `seatmap` declared as a remote. The
+FLOTA-specific part is entirely in the runtime — a `ScriptManager` resolver
+that answers "which build of `seatmap`?" (see [the host wiring](#the-host-wiring)).
+
+## Publishing 2.4.0 from the CLI
+
+One engineer, one terminal. After [`flota login`](/cli#login-three-ways)
+(email + password, or `--token` for CI), the seat-map release rides the
+staging → beta → production ladder:
+
+```sh
+# once per app — a mini app is born with staging/beta/production channels
+flota app register "Seat Map" --kind mini --slug seatmap \
+  --bundle-id com.farline.seatmap
+
+# the device key authenticates resolve calls from the host (flota app device-key seatmap)
+flota app device-key seatmap
+
+# build artifacts in hand, upload + publish in one command
+flota releases upload seatmap \
+  --release-version 2.4.0 --platform ios --runtime hermes \
+  --channel staging \
+  --files dist/seatmap-2.4.0.container.bundle,dist/seatmap-2.4.0.container.bundle.map \
+  --yes
+
+flota releases watch <release-id>   # poll until the status is terminal
+flota releases promote <release-id> seatmap --to beta
+```
+
+`--files` takes a comma-separated list matched against the release's
+presigned upload slots by filename; `--yes` skips the `Publish 2.4.0?`
+confirmation. Promoting to beta creates a new beta release that **shares
+the staging artifacts** — no bytes move, the beta channel just points at
+them (see [promotion](/cli#5-promote-up-the-ladder)).
+
+## Staging the rollout on the dashboard
+
+The release now exists on beta; the seat-map team stages its exposure in
+the dashboard:
+
+1. **`/farline/apps/seatmap`** — the Releases tab lists 2.4.0 with its
+   artifacts, sizes, and SHA-256 digests. The release detail page
+   (`/farline/apps/seatmap/releases/:releaseId`) is where a bad surprise
+   would turn into a [rollback](/dashboard/releases).
+2. **`/farline/apps/seatmap/settings`** — the **beta** channel's rollout
+   control, initially `100`. The team drops it to **25%** for the first
+   hour: devices in cohort get 2.4.0; the other 75% keep the previous
+   servable release — **not** a 404 — unless 2.4.0 is the only release the
+   channel ever had. (The same knob exists on the CLI:
+   `flota channels rollout seatmap beta --percent 25`.)
+3. **`/farline/apps/seatmap/analytics`** — installs and resolve misses by
+   hour. A clean first hour, so the rollout goes to 50, then 100.
+
+The rollout story — cohorts, fallback, re-splitting — is specified in
+[Channels and rollouts](/dashboard/channels-and-rollouts#what-a-rollout-does-to-devices)
+and the [device resolve contract](/reference/resolve-contract).
+
+## The host wiring
+
+In the React Native host, FLOTA is a handful of lines at startup. Farline
+uses the SDK's `createFlota` runtime plus a manually-built script resolver —
+the one part done by hand because the app passes a stable `deviceId`, which
+is what the server uses to bucket rollout cohorts. All exports below are
+from `@flota/sdk`.
+
+**Storage first.** The SDK persists the last good resolve per channel so a
+subway-bound passenger still loads the app. MMKV is synchronous; the adapter
+bridges it to the SDK's promise-shaped storage interface:
+
+```ts
+// src/flota/storage.ts
+import { MMKV } from 'react-native-mmkv';
+
+const kv = new MMKV({ id: 'flota-cache' });
+
+export const flotaStorage = {
+  getItem: async (key: string): Promise<string | null> =>
+    kv.getString(key) ?? null,
+  setItem: async (key: string, value: string): Promise<void> => {
+    kv.set(value, key); // MMKV: set(value, key) — argument order is not a bug
+  },
+};
+```
+
+**A stable device id.** Minted once per install, persisted, and sent with
+every resolve so the server's cohort decision is stable for this device:
+
+```ts
+// src/flota/device-id.ts
+import { MMKV } from 'react-native-mmkv';
+
+const kv = new MMKV({ id: 'flota-device' });
+
+export function getDeviceId(): string {
+  const existing = kv.getString('device-id');
+  if (existing) return existing;
+  // crypto.randomUUID when the engine has it, RFC-4122-ish fallback otherwise
+  const id =
+    globalThis.crypto?.randomUUID?.() ??
+    `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  kv.set(id, 'device-id');
+  return id;
+}
+```
+
+**The runtime.** `createFlota` wires the device client, the batching
+analytics reporter, and the automatic lifecycle events. A stable device id
+enters through the script resolver's `resolveParams`; `verify: true` makes
+the resolver fetch and hash the container against the resolve response's
+digest before handing the URL to Re.Pack — a mismatch throws rather than
+serving a truncated or tampered bundle:
+
+```ts
+// src/flota/index.ts
+import { createFlota, createScriptResolver, type ResolveResponse } from '@flota/sdk';
+import { ScriptManager } from '@callstack/repack';
+import { Platform } from 'react-native';
+import { flotaStorage } from './storage';
+import { getDeviceId } from './device-id';
+
+export const flota = createFlota({
+  serverUrl: 'https://api.flota.example.com',
+  appKey: FLOTA_SEATMAP_DEVICE_KEY, // minted once via `flota app device-key seatmap`
+  appSlug: 'seatmap',
+  channel: 'production',
+  storage: flotaStorage,
+  verify: true,
+});
+
+// Built manually instead of using flota.scriptResolver because the app
+// passes deviceId — the stable input the server buckets rollouts by.
+// Auto download/install events hang off flota.scriptResolver, so this
+// resolver tracks them itself.
+export const seatmapResolver = createScriptResolver(flota.device, {
+  remoteName: 'seatmap',
+  channel: 'production',
+  resolveParams: { deviceId: getDeviceId(), platform: Platform.OS },
+  verify: true,
+  onResolved: (res: ResolveResponse) => {
+    flota.track({ type: 'download', release_id: res.release });
+  },
+});
+
+export function initFlota(): void {
+  // createFlota already tracked `open` once, at construction.
+  ScriptManager.shared.addResolver(seatmapResolver);
+}
+```
+
+`FLOTA_SEATMAP_DEVICE_KEY` is injected at build time; the key is a per-app
+secret minted (or rotated) with `flota app device-key seatmap` — shown
+exactly once. On a 401 every resolve fails loudly, so rotation is a
+coordinated release, not a surprise.
+
+**Loading the mini-app.** With the resolver registered, Re.Pack asks it for
+every script; FLOTA answers only for the `seatmap` container (ids `seatmap`,
+`app_seatmap`, or `seatmap.bundle`) and defers everything else to the next
+resolver:
+
+```tsx
+// src/features/booking/SeatMapScreen.tsx
+import React, { Suspense } from 'react';
+import { ActivityIndicator } from 'react-native';
+import { Federated } from '@callstack/repack';
+
+const SeatMap = React.lazy(() => Federated.importModule('seatmap', './App'));
+
+export function SeatMapScreen(): JSX.Element {
+  return (
+    <Suspense fallback={<ActivityIndicator size="large" />}>
+      <SeatMap />
+    </Suspense>
+  );
+}
+```
+
+Presigned container URLs are short-lived, so the resolver always answers
+`cache: false` — the caching that matters lives in the SDK's resolve cache,
+not in Re.Pack's script cache.
+
+## When things go wrong
+
+Three failure modes Farline handles explicitly:
+
+- **Incompatible host.** If the native app is too old for the release's
+  `min_host_version`, resolve returns 409 with the failed constraint. The
+  SDK surfaces it via the static
+  [`DeviceClient.constraintOf`](/ts-sdk#the-409-fall-back-to-cached-flow);
+  Farline falls back to the synchronous `cachedResolve` and reports the
+  miss:
+
+  ```ts
+  import { DeviceClient } from '@flota/sdk';
+
+  try {
+    await flota.device.resolve({ deviceId: getDeviceId() });
+  } catch (err: any) {
+    const constraint = DeviceClient.constraintOf(err);
+    if (constraint) {
+      flota.track({ type: 'resolve_miss' });
+      const cached = flota.device.cachedResolve('production');
+      if (cached) loadCached(cached); // the app's own last-good loader
+    } else {
+      throw err; // network-level failure — the SDK already tried the cache
+    }
+  }
+  ```
+
+- **Cold start with no cache.** After a restart the synchronous
+  `cachedResolve` sees nothing until the persisted entry is loaded — call
+  `flota.device.hydrate()` early in startup (the SDK's persisted cache has
+  no built-in TTL, so a very stale entry can serve offline; Farline accepts
+  that for the seat map because the alternative is a blank screen).
+
+- **Rollback.** A breaking 2.5.0 means one click on the release page (or
+  `flota releases rollback <id>`) — the channel re-points to 2.4.0 and the
+  next resolve hands every device the old container again. No store
+  release involved.

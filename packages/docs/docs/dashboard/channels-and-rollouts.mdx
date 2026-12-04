@@ -1,6 +1,5 @@
 ---
 title: Channels and rollouts
-sidebar_position: 8
 ---
 
 # Channels and rollouts
@@ -27,7 +26,9 @@ yet" rows sort last):
 new channels cannot claim them.
 
 Empty text: "No channels — publishing creates the release's channel
-automatically."
+automatically." What actually creates channels: app registration (the three
+environments), the **Add channel** form, and the upload wizard's free-text
+channel field — the latter is how custom channels come into being.
 
 ### The rollout control
 
@@ -48,7 +49,9 @@ Three behaviors worth knowing:
   devices are in or out of the cohort is decided server-side and stays
   stable per device.
 - **One-way in v1.** You can raise or lower the number, but there is no
-  auto-halt and no force flag.
+  auto-halt and no force flag. One reassurance for raising it: cohort
+  buckets are stable per device and release, so raising the percentage only
+  ever **adds** devices — nobody falls out when a rollout grows.
 
 ### The history drawer
 
@@ -90,10 +93,18 @@ to apps." Submit stays disabled until both fields are chosen.
 
 ## What a rollout does to devices
 
-While a channel's rollout is active (below 100%), each
+While a rollout is active (below 100%), each
 [resolve](/reference/resolve-contract) response carries a `rollout` object:
-`{ percentage, in_cohort }`. In-cohort devices resolve the target release;
-everyone else resolves the channel's previous servable release — they never
-404. At 0% and 100% the field is absent. See
+`{ percentage, in_cohort }`. In-cohort devices resolve the target;
+everyone else resolves the channel's previous servable release — so
+devices never see a 404 *because of the rollout*. The exception is the
+first rollout on a channel: when the target is the only release, there is
+nothing older to serve and out-of-cohort devices get a 404
+(`resolve_miss`). At 100% the field disappears and every device resolves
+the target. Devices that resolve without a `deviceId` parameter can't be
+bucketed, so they stay on the old release during any partial rollout.
+Cohorts are bucketed per (device, target release): a new rollout re-splits
+devices rather than always excluding the same ones. See
 [Staged rollouts on the CLI side](/cli#channels) for the same operations
 from a terminal.
+

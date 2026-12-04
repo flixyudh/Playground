@@ -10,6 +10,12 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
+      label: 'Run it',
+      link: { type: 'doc', id: 'run-it' },
+      items: ['run-it', 'self-hosting-caddy'],
+    },
+    {
+      type: 'category',
       label: 'Dashboard',
       link: { type: 'doc', id: 'dashboard/index' },
       items: [
@@ -29,6 +35,7 @@ const sidebars: SidebarsConfig = {
     },
     { type: 'doc', label: 'CLI', id: 'cli' },
     { type: 'doc', label: 'SDK', id: 'ts-sdk' },
+    { type: 'doc', label: 'RN case study', id: 'rn-case-study' },
     {
       type: 'category',
       label: 'Reference',
@@ -38,12 +45,6 @@ const sidebars: SidebarsConfig = {
         'reference/resolve-contract',
         'reference/configuration',
       ],
-    },
-    {
-      type: 'category',
-      label: 'Run it',
-      link: { type: 'doc', id: 'run-it' },
-      items: ['run-it', 'self-hosting-caddy'],
     },
   ],
 };

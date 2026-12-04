@@ -1,6 +1,5 @@
 ---
 title: Members and roles
-sidebar_position: 4
 ---
 
 # Members and roles
@@ -15,18 +14,21 @@ One row per member: an initials avatar, name and email, the role, and a
 
 - **Role** renders as a tinted pill that is actually an inline select —
   picking `owner`, `admin`, or `member` changes the role immediately. There
-  is no separate save step.
+  is no separate save step. The select on an **owner's row still looks
+  clickable if you are not an owner** — changing it just fails with the
+  server's error. Owners can only be changed by other owners.
 - **Remove** is hidden on owner rows — owners cannot be removed from the
   members screen.
 
 ### What roles actually do
 
-Be honest with yourself here: roles are **display-only**. Any member of an
-org can do everything in it — register apps, publish releases, manage
-members, mint tokens, change roles. Membership is the access boundary; there
-is no role-gated UI or API behavior. The tiering still matters socially
-(owners cannot be demoted or removed by non-owners), and it may gate things
-again later, but today no action keys off the role value.
+Orgs have `owner`, `admin`, and `member` roles. Every member can upload
+drafts, publish, and manage apps and channels — membership is the boundary
+for the platform's day-to-day work. Roles still matter for **member
+administration**: only a higher-ranked role can change or remove another
+member (an admin can never demote an owner). Not a member of the org at
+all? That's a 404 — cross-org probing is indistinguishable from a missing
+slug. A 403 means you're a member whose role is outranked by the action.
 
 ## Pending invitations
 
@@ -50,6 +52,7 @@ existing membership. If you script this instead, the REST route is
 
 ## Errors and loading
 
-Both sections load independently: a spinner per section while in flight, and
-role changes or removals that fail show a red alert without disturbing the
-table.
+While the members list loads you get a page spinner; the pending-invitations
+section appears only once its own query succeeds — if it is slow, the
+section is simply absent for a moment. Role changes or removals that fail
+show a red alert without disturbing the table.

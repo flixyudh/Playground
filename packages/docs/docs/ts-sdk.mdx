@@ -1,6 +1,5 @@
 ---
 title: The @flota/sdk guide
-sidebar_position: 14
 ---
 
 # TypeScript SDK — `@flota/sdk`
@@ -10,10 +9,10 @@ client for FLOTA. It is **ESM-only with zero runtime dependencies**; the
 single optional peer dependency is `@callstack/repack >= 3`, used only by
 the Re.Pack resolver adapter (never imported at runtime). Requires Node ≥ 18.
 
-The public surface is four conceptual layers plus the HTTP plumbing they
-share:
+The public surface is four conceptual layers plus the Re.Pack resolver and
+the wire types they share:
 
-1. **[Control plane](#the-http-layer)** — `FlotaClient`: every management
+1. **[Control plane](#flotaclient--the-control-plane-surface)** — `FlotaClient`: every management
    endpoint.
 2. **[Device plane](#deviceclient--the-device-surface)** — `DeviceClient`:
    resolve, bundle fetch with integrity verification.
@@ -21,14 +20,15 @@ share:
    and the offline last-good fallback.
 4. **[Analytics](#analytics--the-analyticsreporter)** — `AnalyticsReporter`
    and the automatic lifecycle events of `createFlota`.
-5. **[Re.Pack resolver](#repck-resolver--createscriptresolver)** and the
+5. **[Re.Pack resolver](#repack-resolver--createscriptresolver)** and the
    [wire types](#wire-types).
 
 ## Install & init
 
+`@flota/sdk` is not on npm — install it from the monorepo: run `pnpm install` at the repo root (this builds `packages/ts-sdk`), then link it into your app with `pnpm link --global packages/ts-sdk` from the checkout and `pnpm link @flota/sdk` in the app.
+
 ```sh
-pnpm add @flota/sdk
-pnpm add @callstack/repack   # optional peer, >= 3, for the Re.Pack resolver
+pnpm add @callstack/repack   # optional peer, >= 3 — only needed for the Re.Pack resolver below
 ```
 
 Two client constructors, two auth models:
@@ -47,7 +47,7 @@ const device = new DeviceClient({
   baseUrl: 'http://localhost:8080',
   appKey: '<device key>',                // sent as X-FloTA-App-Key
   appSlug: 'my-host',
-  storage,                               // optional — see the cache section
+  storage: undefined,                    // optional — see the cache section
   onStorageError: (err) => console.warn('resolve cache unavailable', err),
 });
 ```
@@ -85,8 +85,8 @@ const { created, completed } = await client.uploadRelease('demo-org', 'my-host',
   runtime: 'jsc',
   channel: 'staging',
   files: [
-    { filename: 'mf-manifest.json', data: manifestBytes },
-    { filename: 'my-host.container.bundle', data: containerBytes },
+    { filename: 'mf-manifest.json', kind: 'manifest', data: manifestBytes },
+    { filename: 'my-host.container.bundle', kind: 'container', data: containerBytes },
   ],
 });
 // created: draft ReleaseCreated with per-artifact metadata
@@ -95,6 +95,9 @@ const { created, completed } = await client.uploadRelease('demo-org', 'my-host',
 // Publishing is its own call:
 await client.publish(created.id);
 ```
+
+`kind` is required on each file (the CLI guesses it from the filename; the
+SDK makes you say it).
 
 What it does: `createRelease` creates the draft (the response carries a
 presigned PUT `upload_url` per artifact) → each file PUTs straight to the
@@ -165,6 +168,9 @@ const verified = await device.fetchVerifiedBundle(res);
 clear error without it — relevant on React Native Hermes without the
 polyfill). The pure helpers are exported too: `sha256Hex`,
 `verifyBundleIntegrity`, and `isResolveResponse` for narrowing unknown JSON.
+The Re.Pack resolver below already does fetch + verify itself when
+`verify: true` — don't call `fetchVerifiedBundle` in its `onResolved` as
+well, or you will fetch the bundle twice.
 
 ### The 409 fall-back-to-cached flow
 
@@ -180,6 +186,8 @@ try {
   if (constraint) {
     // release incompatible with this host (platform/runtime/hostVersion) —
     // fall back to the cached resolve
+    const cached = device.cachedResolve(params.channel);
+    if (cached) return cached;   // hydrate() at startup for restarts
   }
   throw err;
 }
@@ -200,9 +208,9 @@ const device = new DeviceClient({
 });
 ```
 
-- Cache keys are `flota:resolve:<appSlug>:<channel>` — namespaced per app
-  **and channel**. The cache is keyed per **channel only**: two resolves for
-  the same channel with different `platform`/`runtime` overwrite each other.
+- Cache keys are `flota:resolve:<appSlug>:<channel>` — per app **and**
+  channel, but **not** per platform/runtime: two resolves for the same
+  channel with different `platform`/`runtime` overwrite each other.
 - `hydrate()` loads the persisted entry into memory; call it after restart,
   **before** the synchronous `device.cachedResolve(channel)` — which reads
   memory only.
@@ -220,7 +228,7 @@ see the [resolve contract](/reference/resolve-contract#cache-maxagesec).
 (An SDK-side TTL resolver existed once, in the Go client; that client has
 been removed from the repo.)
 
-## Analytics — `AnalyticsReporter`
+## Analytics — `AnalyticsReporter` {#analytics--the-analyticsreporter}
 
 `AnalyticsReporter` batches device events and uploads them with retries.
 `createFlota` wires one up for you (below); construct it directly only for
@@ -254,6 +262,7 @@ Guarantees:
 ### What `createFlota` reports automatically
 
 ```ts
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ScriptManager } from '@callstack/repack';
 import { createFlota } from '@flota/sdk';
 
@@ -330,6 +339,7 @@ The one I/O mechanism under both clients; exported for custom integrations:
 | `HttpClient` | `request<T>(opts)` with `accept: application/json`, JSON bodies, `credentials: 'include'` in cookie mode; throws `ApiError` on any non-2xx |
 | `ApiError` | `status` + **parsed `body`** (the server's `{"error": …}` shape) |
 | `RequestOptions` / `buildUrl` | method, path, query (undefined values omitted), body, headers |
+| `FetchLike` | `(input: string, init?: RequestInit) => Promise<Response>` — the type an injected `fetchImpl` must satisfy |
 | `errorMessage` / `parseJsonBody` | pure helpers for the `{"error": …}` convention |
 
 ## Wire types

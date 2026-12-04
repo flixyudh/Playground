@@ -1,6 +1,5 @@
 ---
 title: REST API
-sidebar_position: 15
 ---
 
 import MethodPill from '@site/src/components/MethodPill';
@@ -27,8 +26,11 @@ Two auth models — every route states which one it uses:
 - Every management route is namespaced under `/orgs/:slug/...` and checked
   for membership in middleware; probing another org's resources returns 404,
   never 403-on-existence.
-- Roles (`owner`/`admin`/`member`) are display-only: every permission is
-  granted to every role — membership is the only boundary.
+- Roles (`owner`/`admin`/`member`) add no day-to-day restrictions — every
+  capability permission is granted to every role; membership is the boundary.
+  The one enforced distinction is the owner tier: owners cannot be demoted or
+  removed by non-owners, and only owners can grant `owner` (403 otherwise — see
+  [Members & invitations](#members--invitations)).
 
 ## Conventions
 
@@ -64,7 +66,7 @@ Two auth models — every route states which one it uses:
 | <MethodPill method="POST" /> | `/auth/forgot-password` | `{email}` | 200 `{"sent":true}` — always | 400 bind |
 | <MethodPill method="POST" /> | `/auth/reset-password` | `{token, new_password (min 8)}` | 200 `{"reset":true}`; revokes all sessions | 400 `invalid reset token` / `reset token expired or already used` |
 
-### Auth — account (`user auth`)
+### Auth — account (`user auth`) {#auth--account}
 
 | Method | Path | Body / params | Response | Errors |
 |---|---|---|---|---|
@@ -86,7 +88,7 @@ Two auth models — every route states which one it uses:
 | <MethodPill method="DELETE" /> | `/orgs/:slug` | `org.manage` | — | 200 `{"deleted":true}` | 404 |
 | <MethodPill method="GET" /> | `/orgs/:slug/channels` | `org.read` | — | 200 array of `orgChannelView` — every channel of every app in the org, joined with owning-app slug/name and target version | 404 |
 
-### Members & invitations (`/orgs/:slug/...`)
+### Members & invitations (`/orgs/:slug/...`) {#members--invitations}
 
 | Method | Path | Perm gate | Body | Response | Errors |
 |---|---|---|---|---|---|
@@ -98,24 +100,24 @@ Two auth models — every route states which one it uses:
 | <MethodPill method="POST" /> | `/invitations` | `members.manage` | `{email (req), role (req)}` | 201 `Invitation` (link goes to the log transport in dev) | 400; 403 |
 
 403s on members routes encode the role-tier matrix (owners can't be demoted
-or removed by non-owners; only owners grant `owner`) — but since every role
-passes `members.manage`, in practice a 403 means you are not a member at
-all.
+or removed by non-owners; only owners grant `owner`) — and because every role
+passes `members.manage`, that tier matrix is the only thing a members-route
+403 can mean. Non-members get a 404 instead (see [Authentication](#authentication)).
 
 ### API tokens (`/orgs/:slug/api-tokens`)
 
 | Method | Path | Perm gate | Body | Response | Errors |
 |---|---|---|---|---|---|
-| <MethodPill method="POST" /> | `` | `tokens.mint` | `{name (req)}` | 201 `APITokenCreated` — the plaintext `token` is **shown exactly once**; tokens are scoped to `["all"]` | 400; 500 |
-| <MethodPill method="GET" /> | `` | `org.read` | — | 200 array of `APIToken` (the hash is never serialized) | 404 |
+| <MethodPill method="POST" /> | *(the group prefix)* | `tokens.mint` | `{name (req)}` | 201 `APITokenCreated` — the plaintext `token` is **shown exactly once**; tokens are scoped to `["all"]` | 400; 500 |
+| <MethodPill method="GET" /> | *(the group prefix)* | `org.read` | — | 200 array of `APIToken` (the hash is never serialized) | 404 |
 | <MethodPill method="DELETE" /> | `/:id` | `tokens.mint` | — | 200 `{"revoked":true}` — immediate | 400 `invalid token id`; 404 `token not found or already revoked` |
 
-### Apps (`/orgs/:slug/apps`)
+### Apps (`/orgs/:slug/apps`) {#apps}
 
 | Method | Path | Perm gate | Body | Response | Errors |
 |---|---|---|---|---|---|
-| <MethodPill method="GET" /> | `` | `org.read` | — | 200 array of `App` | 404 |
-| <MethodPill method="POST" /> | `` | `apps.manage` | `{name (req), kind (req: host\|mini), slug?, bundle_id?, min_host_version?}` | 201 `App` — the app is born with its `staging`/`beta`/`production` channels | 400 bind; 409 `app slug already exists in this org` |
+| <MethodPill method="GET" /> | *(the group prefix)* | `org.read` | — | 200 array of `App` | 404 |
+| <MethodPill method="POST" /> | *(the group prefix)* | `apps.manage` | `{name (req), kind (req: host\|mini), slug?, bundle_id?, min_host_version?}` | 201 `App` — the app is born with its `staging`/`beta`/`production` channels | 400 bind; 409 `app slug already exists in this org` |
 | <MethodPill method="GET" /> | `/:app` | `org.read` | — | 200 `App` | 404 `app not found` |
 | <MethodPill method="PATCH" /> | `/:app` | `apps.manage` | `{name?, bundle_id?, min_host_version?, size_budget_bytes?}` — a number sets the budget, `null` clears it | 200 `App` | 400 `size_budget_bytes must be zero or greater`; 404 |
 | <MethodPill method="DELETE" /> | `/:app` | `apps.manage` | — | 200 `{"deleted":true}` — deletes releases with it; published objects in storage are intentionally not cleaned | 404 |
@@ -125,8 +127,8 @@ all.
 
 | Method | Path | Perm gate | Body / params | Response | Errors |
 |---|---|---|---|---|---|
-| <MethodPill method="GET" /> | `` | `org.read` | — | 200 array of `Channel` | 404 |
-| <MethodPill method="POST" /> | `` | `apps.manage` | `{name (req)}` | 201 `Channel` | 400; 409 `channel name X is reserved for environments` / `channel already exists` |
+| <MethodPill method="GET" /> | *(the group prefix)* | `org.read` | — | 200 array of `Channel` | 404 |
+| <MethodPill method="POST" /> | *(the group prefix)* | `apps.manage` | `{name (req)}` | 201 `Channel` | 400; 409 `channel name X is reserved for environments` / `channel already exists` |
 | <MethodPill method="PATCH" /> | `/:channel` | `apps.manage` | `{rollout_percentage?, target_release_id?}` — either or both; empty body → 400 | 200 `Channel`; retargets are recorded in history | 400 `invalid target_release_id` / `nothing to update`; 404 channel or target release; 409 `channel target must be a published or superseded release` |
 | <MethodPill method="GET" /> | `/:channel/history` | `org.read` | — | 200 array of `channelEventView`, newest first | 404 `channel not found` |
 
@@ -143,7 +145,7 @@ all.
 | <MethodPill method="DELETE" /> | `/releases/:id` | `releases.publish` | — | 200 `{"deleted":true}` — **drafts only**; published artifacts are immutable | 404; 409 `only draft releases can be deleted; roll back instead`; 502 object delete |
 | <MethodPill method="GET" /> | `/releases/:id` | `org.read` | — | 200 `{"release", "artifacts"}` | 404 |
 
-### Analytics & devices (`/orgs/:slug/apps/:app/...`)
+### Analytics & devices (`/orgs/:slug/apps/:app/...`) {#analytics--devices}
 
 | Method | Path | Perm gate | Query params | Response | Errors |
 |---|---|---|---|---|---|
@@ -164,8 +166,8 @@ page.
 
 ## Release lifecycle semantics
 
-The 409 conditions above dominate day-to-day API use; they all come from one
-state machine:
+The 409s above are what integrations hit most in practice; they all come from
+one state machine:
 
 - **draft → published.** Create the draft (presigned PUTs minted), upload
   the bytes, `complete-upload` (server HEAD-checks storage), `publish`
@@ -183,7 +185,7 @@ state machine:
   artifact objects are never deleted from storage by lifecycle actions.
 - **Budgets warn, never block.** A publish strictly above the app's
   `size_budget_bytes` succeeds and records a `budget_warning` on the release
-  (`{"code":"size_budget_exceeded","budget_bytes","actual_bytes","previous_bytes"}`).
+  (`{"code":"size_budget_exceeded","budget_bytes":<number>,"actual_bytes":<number>,"previous_bytes":<number>}`).
 
 ## Response schemas
 
@@ -223,7 +225,8 @@ types are generated from the same shapes.
 
 - `GET /swagger/*` mounts only when the server runs with
   `FLOTA_ENABLE_SWAGGER=true` (`config.go`, `router.go`). The compose stack
-  does not set it by default — the Swagger UI URL 404s on a plain boot.
+  sets exactly that, so `/swagger` is live on a plain `docker compose up` —
+  a host boot without the variable 404s it.
 - These docs themselves are served by the server when `FLOTA_DOCS_DIR`
   points at a Docusaurus build (see
   [Configuration](/reference/configuration)).

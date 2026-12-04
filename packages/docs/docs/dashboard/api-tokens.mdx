@@ -1,14 +1,15 @@
 ---
 title: API tokens
-sidebar_position: 5
 ---
 
 # API tokens
 
 The tokens screen (`/{org}/tokens`) mints and manages **org API tokens** —
 bearer credentials for CI pipelines, scripts, and service accounts. A token
-acts as an org member; roles are display-only, so it can do everything within
-its org (see [Members and roles](/dashboard/members-and-roles)).
+acts as an org member, and every member role holds the full day-to-day
+capability set, so it can do everything within its org — the one enforced
+distinction is the owner tier for member administration (see
+[Members and roles](/dashboard/members-and-roles)).
 
 ## Creating a token
 
@@ -27,7 +28,7 @@ one — plan for a secret store, not a re-read.
 |---|---|
 | Name | the name you gave at creation |
 | Prefix | the token's identifying prefix (monospace) |
-| Usage | `revoked`, or `last used <relative time>` (`never` if unused) |
+| Usage | `revoked`, or `last used <relative time>` — an unused token reads `last used —` |
 | | **Revoke** (danger) on non-revoked rows |
 
 Revoking takes effect immediately: the next request with that token gets a
@@ -51,7 +52,7 @@ Anywhere a session cookie works, the token works as
 `Authorization: Bearer <token>`. Full details: [CLI](/cli#credentials-and-config)
 and [REST API — auth](/reference/rest-api#authentication).
 
-:::caution Tokens are credentials
+:::caution[Tokens are credentials]
 A leaked token is full org access. Revoke and rotate it the moment it might
 have leaked — minting a new one is a one-command operation.
 :::

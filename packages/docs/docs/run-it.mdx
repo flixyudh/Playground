@@ -1,12 +1,11 @@
 ---
 title: Run it
-sidebar_position: 18
 ---
 
 # Run it
 
 One page, start to serving. Prerequisites: **Docker** with Compose v2,
-**Node 20+**, **pnpm 9+** (`corepack enable`), Go 1.24+ only if you want to
+**Node 18+**, **pnpm 9+** (`corepack enable`), Go 1.26+ only if you want to
 run the server on the host.
 
 ## 1. Start the stack
@@ -17,25 +16,54 @@ pnpm install
 docker compose up -d          # postgres + rustfs + server (migrations run on boot)
 ```
 
-Watch it come up: `docker compose logs -f server` — ready when migrations
-finish and the listener starts on `:8080`.
+Watch it come up: `docker compose logs -f flota` — ready when migrations
+finish and the listener starts on `:8080`. The line you are waiting for
+looks like:
+
+```
+FLOTA API listening on :8080
+```
 
 ## 2. Seed demo data (optional but useful)
 
+Run this only after `/healthz` returns 200 — the seeder drives the public
+API and fails fast otherwise:
+
 ```sh
-pnpm seed:demo    # org, users, app, releases — logins printed at the end
+pnpm seed    # org, users, app, one published staging release — login printed at the end
 ```
+
+Expected output:
+
+```
+seed: targeting http://localhost:8080
+seed: registered demo user
+seed: logged in
+seed: created org demo-org
+seed: created app demo-app (staging/beta/production channels created automatically)
+seed: created channel canary
+seed: uploaded release artifacts to storage
+seed: published demo release 1.0.0 to staging
+
+Done. Open http://localhost:8080 and log in with demo@flota.local / flota-demo-2026
+```
+
+One login, one release — published to **staging** (the demo app's
+`production` channel is empty, so a device resolve against `production`
+right now is a resolve miss). The script is idempotent: a second run
+reports `already seeded` and changes nothing.
 
 ## 3. The URLs
 
 | Surface | URL |
 |---|---|
 | API | `http://localhost:8080` (`/healthz` is the smoke test) |
-| Dashboard (dev) | `pnpm --filter dashboard dev` → `http://localhost:3000` |
-| Docs (dev) | `pnpm --filter docs start` → `http://localhost:3001` (port may differ if 3000 is taken) |
+| Swagger UI (dev) | `http://localhost:8080/swagger` (the compose stack sets `FLOTA_ENABLE_SWAGGER=true`) |
+| Dashboard (dev) | `pnpm dashboard` → `http://localhost:5173` (API proxied to `:8080`) |
+| Docs (dev) | `pnpm --filter docs dev` → `http://localhost:3000` |
 
 Email (verification, invitations, resets) uses the **log transport** with no
-SMTP configured — the links appear in `docker compose logs server`.
+SMTP configured — the links appear in `docker compose logs flota`.
 
 ## 4. Stop / reset
 
@@ -57,6 +85,10 @@ The three ways to use a running stack:
 - [Dashboard](/dashboard) — the screens, one how-to per tab
 - [CLI](/cli) — the `flota` command manual
 - [SDK](/ts-sdk) — integrate resolution into a host app
+
+The fastest first action with the seeded login: run `flota login` and sign
+in with `demo@flota.local` / `flota-demo-2026`, then `flota whoami` should
+show `demo-org` as your current org.
 
 For production deploys behind HTTPS, see
 [Self-hosting behind Caddy](/self-hosting-caddy).
