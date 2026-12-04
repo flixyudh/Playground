@@ -48,7 +48,7 @@ mismatch). Skip verification only if you verify the bytes another way — the
 field exists so a tampered or truncated download fails loudly instead of
 loading.
 
-### `cache.maxAgeSec`
+### `cache.maxAgeSec` {#cache-maxagesec}
 
 The server-controlled device cache policy — how long the resolve response
 may be reused without re-resolving. Server default: 60s
@@ -63,10 +63,12 @@ Present **only while a staged rollout is active** (`percentage` < 100):
 
 | Field | Meaning |
 |---|---|
-| `percentage` | the channel's rollout width, 1–99 |
+| `percentage` | the channel's rollout width, 0–99 while the field is present |
 | `in_cohort` | whether this device resolves the target release (`true`) or the previous servable release (`false`) |
 
-Absent at 100% and 0% — no gating, plain servable-release resolve.
+Absent at 100% — the default, no gating. At 0% the field is still present
+(the rollout is active); every device resolves the previous servable
+release, or gets a 404 miss when the channel has no earlier release.
 
 ## The 409 — incompatible release
 
@@ -96,7 +98,11 @@ also accepts optional `hostVersion` (checked against `min_host_version`) and
    back to the last-good cache.
 3. **Cohort membership is stable per device.** A device stays in the same
    cohort at a fixed percentage; flipping versions between launches does
-   not happen. Send a stable `deviceId` to guarantee it.
+   not happen. Send a stable `deviceId` to guarantee it. Cohorts are
+   bucketed per (device, target release): a new rollout re-splits devices
+   rather than always excluding the same unlucky ones. A device that never
+   sends `deviceId` is always out of the cohort — it keeps the previous
+   release.
 4. **The channel decides.** The response reflects what the channel points at
    *now* — promote/rollback/rollout change resolves server-side with no
    device-side release knowledge.
@@ -107,6 +113,10 @@ also accepts optional `hostVersion` (checked against `min_host_version`) and
 curl -H "X-FloTA-App-Key: $KEY" \
   "http://localhost:8080/device/v1/resolve?app=demo-app&channel=staging&platform=ios&runtime=jsc"
 ```
+
+Parameter precedence: compatibility is decided before cohort bucketing —
+`hostVersion` below the app's `min_host_version` returns the 409 even for
+in-cohort devices.
 
 Pair it with the other device endpoints:
 `POST /device/v1/events` (analytics ingest, idempotent by client event id)

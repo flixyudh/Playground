@@ -22,10 +22,20 @@ below are the complete audited set.
 | Variable | Default | Purpose |
 |---|---|---|
 | `FLOTA_ADDR` | `:8080` | HTTP listen address |
-| `FLOTA_BASE_URL` | `http://localhost:8080` | absolute base URL for emailed links and cookie scoping |
+| `FLOTA_BASE_URL` | `http://localhost:8080` | absolute base URL used to build emailed links (verification, password reset) |
 | `FLOTA_COOKIE_SECURE` | `false` | `Secure` flag on session cookies — set `true` behind TLS |
 | `FLOTA_SESSION_DAYS` | `30` | session/refresh TTL in days |
 | `FLOTA_DASHBOARD_DIR` | unset | when set to a directory of built dashboard files, the server serves that SPA (with `index.html` fallback) — leave unset for the dev-proxy workflow |
+| `FLOTA_DOCS_DIR` | unset | when set to a directory of a built Docusaurus site, the server serves it under `/docs` |
+
+## Public-surface rate limits
+
+Token-bucket limits per minute, applied before the handlers:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `FLOTA_RATE_AUTH_PER_MIN` | `30` | per client IP, applied to `/api/v1/auth/*` — set `0` to disable the limiter |
+| `FLOTA_RATE_DEVICE_PER_MIN` | `120` | per app key, applied to `/device/v1/*` — set `0` to disable the limiter |
 
 ## Object storage (RustFS / S3)
 
@@ -40,9 +50,10 @@ below are the complete audited set.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `FLOTA_JWT_SECRET` | `dev-only-secret-change-me` | session JWT signing — **change for anything non-local**; in `FLOTA_ENV=production` a 32-character minimum is **enforced at boot** |
-| `FLOTA_ENV` | `development` | `production` switches on the stricter boot checks (JWT-secret length) |
+| `FLOTA_JWT_SECRET` | `dev-only-secret-change-me` | session JWT signing — **change for anything non-local**; in `FLOTA_ENV=production` the boot refuses a secret that is unset, still the dev default, or shorter than 32 characters |
+| `FLOTA_ENV` | `dev` | `production` switches on the stricter boot checks (the JWT-secret policy above); unknown values fall back to `dev` |
 | `FLOTA_RESOLVE_CACHE_SEC` | `60` | server-side resolve cache max-age (the device contract's `cache.maxAgeSec`) |
+| `FLOTA_ENABLE_SWAGGER` | unset | mounts `/swagger` (OpenAPI spec + UI) when set to `true` — dev convenience; the compose stack sets it, a plain host boot does not |
 
 ## Mail (SMTP)
 

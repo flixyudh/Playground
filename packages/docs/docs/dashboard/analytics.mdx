@@ -15,7 +15,9 @@ through the SDK into per-app charts.
   **Downloads**, **Installs**, **Rollbacks**, **Resolve misses**.
 - **Date range** — Last 24 hours / **Last 7 days** (default) / Last 30 days.
   Buckets follow the range: hourly for ranges up to two days, daily beyond.
-- **Group by** — release / platform / version (default platform).
+- **Group by** — release / platform / version (default platform) — by
+  *release* (the specific release row) or *version* (the version string,
+  which can span platforms).
 - An **events total** readout.
 - The app-detail **environment switcher** scopes the panel to events
   attributed to releases on that environment's channel.
@@ -45,5 +47,5 @@ release id. `rollback` and `resolve_miss` are **not** emitted automatically —
 a host tracks them via `flota.track` if it wants them (and note the server
 already records a `resolve_miss` on a 404 resolve, so track it manually only
 outside that path). See
-[the SDK analytics section](/ts-sdk#analytics--analyticsreporter) for the
+[the SDK analytics section](/ts-sdk#analytics--the-analyticsreporter) for the
 batching and retry behavior.

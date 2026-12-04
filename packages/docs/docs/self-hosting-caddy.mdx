@@ -1,5 +1,6 @@
 ---
 title: Self-hosting behind Caddy
+sidebar_position: 19
 ---
 
 # Self-hosting behind Caddy
@@ -35,8 +36,8 @@ bundle bytes) are the only stateful dependencies.
 The repo's `docker-compose.yml` is the local variant of this shape; for a
 server you extend it with:
 
-- `FLOTA_BASE_URL=https://flota.example.com` — absolute base for emailed links
-  and cookie scoping.
+- `FLOTA_BASE_URL=https://flota.example.com` — absolute base for emailed
+  links (session cookies are host-only — no cookie Domain is wired).
 - `FLOTA_COOKIE_SECURE=true` — the session cookies must be `Secure` over TLS.
 - `FLOTA_JWT_SECRET` — a real secret, **not** the dev default
   `dev-only-secret-change-me`.
@@ -63,9 +64,10 @@ flota.example.com {
 ```
 
 That is the whole file for the simple case: Caddy provisions and renews the
-certificate automatically, proxies everything (API, device surface, Swagger,
-static dashboard) to the FLOTA container. If you prefer to keep Swagger UI
-private, gate it at Caddy:
+certificate automatically, proxies everything (API, device surface, Swagger
+— only when enabled via `FLOTA_ENABLE_SWAGGER`, see
+[Configuration](/reference/configuration), and the static dashboard) to the
+FLOTA container. If you prefer to keep Swagger UI private, gate it at Caddy:
 
 ```caddyfile
 flota.example.com {

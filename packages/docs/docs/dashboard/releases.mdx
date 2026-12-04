@@ -12,6 +12,23 @@ publish makes it servable → promote copies it up the environment ladder →
 rollback re-points the channel → drafts can be deleted, published releases
 cannot.**
 
+## Your first release, start to finish
+
+1. Open your app and click **Upload release**.
+2. Fill in a version, leave the channel at `production`, and pick your
+   `mf-manifest.json` (plus container/chunks if you have them). Uploading
+   creates a **draft**.
+3. Click **Publish** on the draft row and confirm. Devices on the channel
+   resolve this version on their next resolve call.
+4. Verify: the release gets a ★ in the Channel column, and the Devices tab
+   lists any device that has resolved since. (Devices appear on their first
+   resolve, and analytics only fill in once devices run the SDK — an empty
+   Devices tab right after publish just means nothing has resolved yet.)
+
+A version/platform/runtime combination can only be uploaded once — a repeat
+upload fails with 409 "release version/platform/runtime already exists".
+Bump the version and upload again.
+
 ## The releases table
 
 With the environment switcher on `All`, every release of the app appears,
@@ -50,7 +67,10 @@ completing → done**.
 
 1. **Form.** Version (placeholder `2026.12.02-1`), **Channel** (text input,
    default `production` — any channel name, not just the three
-   environments), Platform (`ios` default), Runtime (`hermes` default), then
+   environments; a channel *row* appears in the Settings tab's Channels card
+   once something publishes to it, and this free-text field is how channels
+   beyond the three environments come into being), Platform (`ios` default),
+   Runtime (`hermes` default), then
    file pickers: the **manifest is required** ("mf-manifest.json"),
    container and chunk files are optional and can be multiple. Picked files
    list with kind badges and sizes. The exactly-one rule is validated
@@ -84,7 +104,7 @@ publishing is the next, deliberate step.
 Publish, rollback, and promote all refresh the releases and channels lists
 on success.
 
-## Release detail (`/{org}/apps/{app}/releases/{id}`)
+## Release detail (`/{org}/apps/{app}/releases/{id}`) {#release-detail}
 
 **Details** opens the release's own page:
 

@@ -17,7 +17,7 @@ A table of the org's apps:
 | App name | link to the app's detail page, with a square avatar |
 | Type | pill — **Host app** (positive) or **Mini app** (neutral) |
 | Bundle ID | monospace, `—` when unset |
-| Min host version | `—` when unset |
+| Min host version | `—` when unset (stored as `0.0.0` server-side, which shows in the app header) |
 | Latest version | the newest servable release, `—` when none |
 
 The **Latest version** column is computed client-side: each row fans out to
@@ -52,7 +52,8 @@ Registering an app **provisions its three environment channels**
 The header line identifies the app: `{kind} · {bundle_id or slug} · min host
 {version}`. Below it, four tabs — **Releases** (default), **Analytics**,
 **Devices**, **Settings** — and an **environment switcher** segmented
-All / staging / beta / production.
+All / staging / beta / production (it filters by the three environment
+channels).
 
 - The environment switcher writes a `?env=` URL parameter and the tabs
   **preserve it** as you move between them, so a filtered view survives

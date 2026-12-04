@@ -10,6 +10,12 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
+      label: 'Run it',
+      link: { type: 'doc', id: 'run-it' },
+      items: ['run-it', 'self-hosting-caddy'],
+    },
+    {
+      type: 'category',
       label: 'Dashboard',
       link: { type: 'doc', id: 'dashboard/index' },
       items: [
@@ -38,12 +44,6 @@ const sidebars: SidebarsConfig = {
         'reference/resolve-contract',
         'reference/configuration',
       ],
-    },
-    {
-      type: 'category',
-      label: 'Run it',
-      link: { type: 'doc', id: 'run-it' },
-      items: ['run-it', 'self-hosting-caddy'],
     },
   ],
 };
