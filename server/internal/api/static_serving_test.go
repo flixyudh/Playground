@@ -136,12 +136,13 @@ func TestDashboardDisabledWhenDirMissing(t *testing.T) {
 	}
 }
 
-// docsFixture builds a minimal Docusaurus build/ output: an index.html home
-// and one nested real path — the shape the /docs mount serves as-is.
+// docsFixture builds a minimal Docusaurus build/ output: an index.html home,
+// extensionless pages (trailingSlash:false emits intro.html for the URL
+// /docs/intro), and a nested directory — the shape the /docs mount serves.
 func docsFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "docs", "quickstart"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "guides"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	write := func(rel, body string) {
@@ -150,12 +151,14 @@ func docsFixture(t *testing.T) string {
 		}
 	}
 	write("index.html", "<!doctype html><html><body>FLOTA docs home</body></html>")
-	write(filepath.Join("docs", "quickstart", "index.html"), "<!doctype html><html><body>Quickstart</body></html>")
+	write("intro.html", "<!doctype html><html><body>Intro</body></html>")
+	write(filepath.Join("guides", "staged-rollouts.html"), "<!doctype html><html><body>Staged rollouts</body></html>")
 	return dir
 }
 
 // TestDocsServedHomeAndNested: FLOTA_DOCS_DIR serves the site index at /docs
-// and real nested paths as-is.
+// and real pages — including extensionless URLs resolved to their .html
+// files — as-is.
 func TestDocsServedHomeAndNested(t *testing.T) {
 	dir := docsFixture(t)
 	t.Setenv("FLOTA_DOCS_DIR", dir)
@@ -167,8 +170,12 @@ func TestDocsServedHomeAndNested(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(body, "docs home") {
 		t.Fatalf("GET /docs: status %d body %q", status, body)
 	}
-	status, body = s.get(t, "/docs/docs/quickstart")
-	if status != http.StatusOK || !strings.Contains(body, "Quickstart") {
+	status, body = s.get(t, "/docs/intro")
+	if status != http.StatusOK || !strings.Contains(body, "Intro") {
+		t.Fatalf("extensionless docs page: status %d body %q", status, body)
+	}
+	status, body = s.get(t, "/docs/guides/staged-rollouts")
+	if status != http.StatusOK || !strings.Contains(body, "Staged rollouts") {
 		t.Fatalf("nested docs page: status %d body %q", status, body)
 	}
 }

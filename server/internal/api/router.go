@@ -193,6 +193,15 @@ func staticDirHandler(dir string) gin.HandlerFunc {
 		if rel == "" {
 			rel = "index.html"
 		}
+		// Docusaurus's trailingSlash:false emits intro.html for the
+		// extensionless URL /docs/intro — an extensionless miss with an
+		// .html sibling is a real page, not a 404.
+		if _, err := fs.Open(rel); err != nil && path.Ext(rel) == "" {
+			if f, htmlErr := fs.Open(rel + ".html"); htmlErr == nil {
+				f.Close()
+				rel += ".html"
+			}
+		}
 		f, err := fs.Open(rel)
 		if err != nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
