@@ -35,6 +35,7 @@ const sidebars: SidebarsConfig = {
     },
     { type: 'doc', label: 'CLI', id: 'cli' },
     { type: 'doc', label: 'SDK', id: 'ts-sdk' },
+    { type: 'doc', label: 'RN case study', id: 'rn-case-study' },
     {
       type: 'category',
       label: 'Reference',
