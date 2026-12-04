@@ -1,0 +1,370 @@
+---
+title: Module Federation
+---
+
+# Module Federation
+
+FLOTA exists for one build-level idea: a React Native host app that does not
+ship its mini-apps. This page is the build-level half of that setup — the
+complete Rspack configuration for the host and the mini app, and the runtime
+wiring that lets FLOTA decide, per device, which build of the mini app loads.
+The [case study](/rn-case-study) walks one release through all three FLOTA
+surfaces; this page stays at the configs and the resolver contract.
+
+Everything here is verified against `@callstack/repack` **^5.4.4** (Rspack),
+`@module-federation/enhanced` and `@module-federation/runtime` **^2.9.4**,
+`react` **19.3.1**, and `react-native` **0.88.1** — the same pins the case
+study uses. Re.Pack 5 is Rspack-native: configs are `rspack.config.mjs`
+files, and federation comes through `Repack.plugins.ModuleFederationPluginV2`,
+the current React Native wrapper over `@module-federation/enhanced`.
+
+## What pure-runtime means here
+
+In a pure-runtime Module Federation setup, build time declares only the
+surface: which remotes exist, which modules they expose, which dependencies
+are shared. No mini-app code is compiled into the host binary.
+
+At runtime, FLOTA answers the only question that matters: **which build of
+this mini app should this particular device load** — decided by channel,
+platform, runtime version, app version, and rollout cohort. The decision
+comes back as a [resolve response](/reference/resolve-contract): a presigned
+`entry` URL, a SHA-256 integrity hash, and a cache policy. The host verifies
+the bytes against the hash before handout and keeps a persisted last-good
+response for offline recovery.
+
+The integration point is Re.Pack's `ScriptManager`: every script the
+federation runtime needs — the mini app's container above all — is fetched
+through it, and FLOTA's resolver answers for the container script while
+deferring everything else.
+
+## Dependencies
+
+Both apps install Re.Pack and the Module Federation runtime:
+
+```json
+{
+  "dependencies": {
+    "@callstack/repack": "^5.4.4",
+    "@module-federation/enhanced": "^2.9.4",
+    "@module-federation/runtime": "^2.9.4",
+    "react": "19.3.1",
+    "react-native": "0.88.1"
+  }
+}
+```
+
+The host additionally consumes `@flota/sdk` (see the [SDK guide](/ts-sdk));
+the mini app is ordinary React Native code plus whatever it shares with the
+host. `@callstack/repack` is a peer dependency of the SDK — never bundled,
+only typed against.
+
+## Host build config
+
+The host's `rspack.config.mjs` wires two plugins: `RepackPlugin` (Re.Pack's
+React Native bundling behavior) and `ModuleFederationPluginV2` (the
+federation container and shared scope):
+
+```js
+// rspack.config.mjs
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as Repack from '@callstack/repack';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export default Repack.defineRspackConfig((env) => {
+  const { mode, platform } = env;
+
+  return {
+    mode,
+    context: __dirname,
+    entry: './index.js',
+
+    output: {
+      path: `${__dirname}/build/${platform}`,
+      // Set uniqueName explicitly — Re.Pack requires it for federation.
+      uniqueName: 'host',
+    },
+
+    resolve: {
+      ...Repack.getResolveOptions({ enablePackageExports: true }),
+    },
+
+    module: {
+      rules: [
+        ...Repack.getJsTransformRules(),
+        ...Repack.getAssetTransformRules(),
+      ],
+    },
+
+    plugins: [
+      new Repack.RepackPlugin(),
+
+      new Repack.plugins.ModuleFederationPluginV2({
+        name: 'host',
+        dts: false,
+
+        remotes: {
+          // The runtime resolves this reference per device at runtime —
+          // FLOTA's ScriptManager resolver answers for the seatmap
+          // container (see "Runtime wiring" below).
+          seatmap: 'seatmap@<flota-resolve-origin>',
+        },
+
+        shared: {
+          react: { singleton: true, eager: true },
+          'react-native': { singleton: true, eager: true },
+        },
+      }),
+    ],
+  };
+});
+```
+
+Two details worth understanding rather than copying:
+
+- **`output.uniqueName` is required.** Re.Pack's docs call it out for
+  federation (and for reliable HMR); each app in the federation gets its own.
+- **A custom `shared` object replaces the plugin's React Native defaults.**
+  `ModuleFederationPluginV2` ships defaults for `react` and `react-native`
+  (plus RN deep imports); the moment you pass your own `shared`, both
+  packages must be listed explicitly, as above. Pin a shared version with
+  `requiredVersion` if the host and the mini app may drift.
+
+## Mini-app build config
+
+The mini app — here `seatmap`, a valid JavaScript identifier, which the
+plugin requires container names to be — declares what it exposes and emits a
+container bundle whose filename matches what you upload:
+
+```js
+// rspack.config.mjs (mini app)
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as Repack from '@callstack/repack';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export default Repack.defineRspackConfig((env) => {
+  const { mode, platform } = env;
+
+  return {
+    mode,
+    context: __dirname,
+    entry: './index.js',
+
+    output: {
+      path: `${__dirname}/build/${platform}`,
+      uniqueName: 'seatmap',
+    },
+
+    resolve: {
+      ...Repack.getResolveOptions({ enablePackageExports: true }),
+    },
+
+    module: {
+      rules: [
+        ...Repack.getJsTransformRules(),
+        ...Repack.getAssetTransformRules(),
+      ],
+    },
+
+    plugins: [
+      new Repack.RepackPlugin({
+        // Emit every chunk as a separately loadable remote chunk.
+        extraChunks: [
+          {
+            include: /.*/,
+            type: 'remote',
+            outputPath: `build/${platform}/remote`,
+          },
+        ],
+      }),
+
+      new Repack.plugins.ModuleFederationPluginV2({
+        name: 'seatmap',
+        dts: false,
+
+        // Container filename convention: seatmap-<version>.container.bundle.
+        // It must match the filename you hand to `flota releases upload`.
+        filename: 'seatmap-2.4.0.container.bundle',
+
+        exposes: {
+          './SeatMap': './src/SeatMap',
+        },
+
+        shared: {
+          react: { singleton: true, eager: false },
+          'react-native': { singleton: true, eager: false },
+        },
+      }),
+    ],
+  };
+});
+```
+
+The shared dependencies are singletons with `eager: false` — the host
+supplies `react` and `react-native` at runtime, so the mini app must not
+bundle its own. `dts: false` skips type-generation for exposed modules; the
+FLOTA flow distributes built containers, not types.
+
+Building the mini app produces the container bundle (`seatmap-2.4.0.container.bundle`)
+and its chunk files — exactly the artifact set the case study uploads for
+release 2.4.0.
+
+## Runtime wiring — where FLOTA decides
+
+The FLOTA-specific part is entirely in the runtime: a `ScriptManager`
+resolver that answers "which build of `seatmap`?" for this device. The
+[case study](/rn-case-study#the-host-wiring) walks the full wiring; the
+short version:
+
+```ts
+// src/flota/index.ts
+import { createFlota, createScriptResolver, type ResolveResponse } from '@flota/sdk';
+import { ScriptManager } from '@callstack/repack';
+import { Platform } from 'react-native';
+import { flotaStorage } from './storage';
+import { getDeviceId } from './device-id';
+
+export const flota = createFlota({
+  serverUrl: 'https://api.flota.example.com',
+  appKey: FLOTA_SEATMAP_DEVICE_KEY, // minted once via `flota app device-key seatmap`
+  appSlug: 'seatmap',
+  channel: 'production',
+  storage: flotaStorage,
+  verify: true,
+});
+
+export const seatmapResolver = createScriptResolver(flota.device, {
+  remoteName: 'seatmap',
+  channel: 'production',
+  resolveParams: { deviceId: getDeviceId(), platform: Platform.OS },
+  verify: true,
+  onResolved: (res: ResolveResponse) => {
+    flota.track({ type: 'download', release_id: res.release });
+  },
+});
+
+export function initFlota(): void {
+  // Or simply: ScriptManager.shared.addResolver(flota.scriptResolver)
+  // when you don't need a custom deviceId or onResolved hook.
+  ScriptManager.shared.addResolver(seatmapResolver);
+}
+```
+
+### The resolver contract
+
+`createScriptResolver(device, options)` returns a function with the shape
+`ScriptManager.shared.addResolver` accepts. Its behavior, all of it
+deliberate:
+
+- **Container-id matching.** The resolver answers only for the mini app's
+  container script — ids `seatmap`, `app_seatmap`, or `seatmap.bundle` — and
+  returns `undefined` for everything else, deferring chunks and host scripts
+  to the next resolver. Override the detection with `matches` when your
+  script ids differ (see the caveat below).
+- **Per-device resolve.** For the container it calls
+  [`/device/v1/resolve`](/reference/resolve-contract) with `resolveParams` —
+  `deviceId`, `platform`, and optionally `runtime`, `hostVersion`, and the
+  channel. The server's answer encodes the rollout decision; the device never
+  buckets itself.
+- **Presigned entries are never cached.** The resolver always answers
+  `cache: false` — presigned URLs are short-lived, and the caching that
+  matters lives in the SDK's resolve cache, not Re.Pack's script cache.
+- **Integrity verification.** With `verify: true` the resolver fetches the
+  container bytes and hashes them against the response's `integrity.sha256`
+  before handout. A mismatch throws `IntegrityMismatchError` — a truncated or
+  tampered bundle is never served silently. The object form adds an
+  `onMismatch` hook whose return value replaces the resolution on mismatch
+  (return `undefined` to defer to the next resolver, e.g. a locally bundled
+  fallback).
+- **Last-good offline fallback.** The device client persists every successful
+  resolve. Call `flota.device.hydrate()` early in startup so the synchronous
+  `cachedResolve(channel)` sees the persisted entry; when the network is
+  gone, serve the last good release instead of a blank screen.
+- **409 handling.** If the host is too old for the release's
+  `min_host_version`, resolve returns 409 with the failed constraint;
+  `DeviceClient.constraintOf(err)` extracts it:
+
+  ```ts
+  import { DeviceClient } from '@flota/sdk';
+
+  try {
+    await flota.device.resolve({ deviceId: getDeviceId() });
+  } catch (err: any) {
+    const constraint = DeviceClient.constraintOf(err);
+    if (constraint) {
+      flota.track({ type: 'resolve_miss' });
+      const cached = flota.device.cachedResolve('production');
+      if (cached) loadCached(cached); // the app's own last-good loader
+    } else {
+      throw err; // network-level failure — the SDK already tried the cache
+    }
+  }
+  ```
+
+With the resolver registered, load the exposed module and Re.Pack asks the
+resolver for every script it needs. The resolver answers for the `seatmap`
+container and stays silent otherwise.
+
+## Publishing the mini app
+
+The build half ends at the container bundle; the release half is the CLI's.
+The shape, from the [case study](/rn-case-study#publishing-240-from-the-cli)
+and the [CLI guide](/cli):
+
+```sh
+flota releases upload seatmap \
+  --release-version 2.4.0 --platform ios --runtime hermes \
+  --channel staging \
+  --files dist/seatmap-2.4.0.container.bundle,dist/seatmap-2.4.0.container.bundle.map \
+  --yes
+```
+
+Upload hashes every artifact (SHA-256 digests surface on the release page and
+in the resolve response's `integrity`), publish moves the release through the
+`draft → published` lifecycle, `flota releases promote` walks it up the
+staging → beta → production ladder without moving bytes, and
+`flota channels rollout` stages its exposure as a percentage per channel.
+Rollback re-points a channel server-side; the next resolve hands every device
+the previous container. All of it — flags, CI token mode, exit codes — is
+specified in the [CLI guide](/cli); channel semantics are in
+[Channels and rollouts](/dashboard/channels-and-rollouts).
+
+## Version-sensitive surface
+
+:::warning
+
+Read this before upgrading Re.Pack. Re.Pack 5 ships two federation
+generations: `ModuleFederationPluginV2` — the current wrapper over
+`@module-federation/enhanced` — and `ModuleFederationPluginV1`, which is
+deprecated and maintained only for compatibility. The V1 migration path
+(`Federated.importModule`, `Federated.createRemote`, `Federated.createURLResolver`)
+moves away from the pattern this page's runtime wiring uses; in 5.4.4 those
+exports still work but are marked `@deprecated`.
+
+FLOTA integrates one level below that distinction: at the `ScriptManager`
+layer, which both generations' runtimes feed. In the pinned 5.4.4, the V2
+runtime's resolver plugin registers a `ScriptManager` resolver per remote and
+matches on `scriptId === remoteInfo.name || caller === remoteInfo.name` —
+the same container-id shape FLOTA's resolver answers. What stays
+version-sensitive is the exact script-id shape the V2 runtime requests for a
+manifest-driven remote (the runtime derives it from the remote's manifest
+metadata, which can change across `@module-federation/*` releases). If the
+container is not being matched, widen the detection explicitly:
+
+```ts
+createScriptResolver(flota.device, {
+  remoteName: 'seatmap',
+  matches: (scriptId) => scriptId.includes('seatmap'),
+  // ...
+});
+```
+
+The `matches` override is the escape hatch; verify the ids your Re.Pack
+version actually requests (log the `scriptId` inside `matches`) before
+widening. Every Re.Pack API name on this page was checked against the
+5.4.4 package; re-check the same surface when bumping.
+
+:::
