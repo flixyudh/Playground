@@ -1,5 +1,6 @@
 ---
 title: REST API
+sidebar_position: 15
 ---
 
 import MethodPill from '@site/src/components/MethodPill';
@@ -7,134 +8,233 @@ import MethodPill from '@site/src/components/MethodPill';
 # REST API
 
 The server exposes a versioned REST API under `/api/v1` (management) and
-`/device/v1` (device surface). The authoritative, always-current specification
-is the **OpenAPI document generated from the handler annotations** — served
-live by the server:
+`/device/v1` (device surface). The generated OpenAPI document is served live
+by the server — but **Swagger UI is off unless you start the server with
+`FLOTA_ENABLE_SWAGGER=true`**; without it, `/swagger/index.html` is a 404.
+Regenerate the spec after handler changes with `pnpm go:swag`.
 
-- **Swagger UI:** http://localhost:8080/swagger/index.html
-- **OpenAPI JSON:** http://localhost:8080/swagger/doc.json
+## Authentication
 
-Regenerate after handler changes with `pnpm go:swag` (writes `server/docs`);
-it runs as part of `pnpm go:check`, so stale docs fail the workspace check.
+Two auth models — every route states which one it uses:
+
+| Model | Mechanism | Used by |
+|---|---|---|
+| **User auth** | http-only session cookies `flota_access` (JWT access) + `flota_refresh` (rotating refresh), **or** `Authorization: Bearer <org API token>` | dashboard, CLI, automation |
+| **Device auth** | `X-FloTA-App-Key: <device key>` header, looked up per app | devices, SDK device surface |
+
+- Bearer tokens are **org API tokens only** — there is no "session token as
+  Bearer" path. Session auth is cookie-only.
+- Every management route is namespaced under `/orgs/:slug/...` and checked
+  for membership in middleware; probing another org's resources returns 404,
+  never 403-on-existence.
+- Roles (`owner`/`admin`/`member`) are display-only: every permission is
+  granted to every role — membership is the only boundary.
 
 ## Conventions
 
-- **Auth:** management endpoints accept a session cookie (browser) or
-  `Authorization: Bearer <api token | session token>`. Device endpoints
-  require the `X-FloTA-App-Key` header.
-- **Errors** are JSON: `{"error": "message"}` with a meaningful status.
-- **Org scoping:** every management route is namespaced under
-  `/api/v1/orgs/:slug/...` and membership is checked in middleware.
-- **Pagination:** list endpoints return arrays; analytics and history accept
-  time-range and granularity query parameters.
+- **Errors** are always `{"error": "<message>"}`. Internal failures return
+  500 `{"error":"internal error"}` without leaking details; **object-storage
+  failures surface as 502** with the underlying error text.
+- **Rate limits** (both configurable, see
+  [Configuration](/reference/configuration)): auth routes are limited per IP
+  (default 30/min), device routes per app key (default 120/min). Exceeding
+  them returns **429** `{"error":"rate limit exceeded","retry_after":<secs>}`
+  with a `Retry-After` header.
+- **Pagination**: most list endpoints return plain arrays;
+  [`GET .../devices`](#analytics--devices) is the exception — it returns
+  `{devices, total, limit, offset}`.
 
 ## Endpoint map
 
 ### Health
 
-| Method | Path | Notes |
-|---|---|---|
-| <MethodPill method="GET" /> | `/healthz` | liveness — `{"status":"ok"}` |
+| Method | Path | Auth | Response | Errors |
+|---|---|---|---|---|
+| <MethodPill method="GET" /> | `/healthz` | public | `{"status":"ok"}` | — |
 
-### Auth — public (`/api/v1/auth`)
+### Auth — public (`/api/v1/auth`, per-IP rate limit)
 
-| Method | Path | Body |
-|---|---|---|
-| <MethodPill method="POST" /> | `/register` | `{email, password (min 8), name}` — queues verification email |
-| <MethodPill method="POST" /> | `/login` | `{email, password}` — sets session cookies |
-| <MethodPill method="POST" /> | `/refresh` | rotates the refresh token |
-| <MethodPill method="POST" /> | `/verify-email` | `{token}` from the emailed link |
-| <MethodPill method="POST" /> | `/resend-verification` | (authed) re-sends the verification email |
-| <MethodPill method="POST" /> | `/forgot-password` | `{email}` — queues reset email |
-| <MethodPill method="POST" /> | `/reset-password` | `{token, password}` |
+| Method | Path | Body | Response | Errors |
+|---|---|---|---|---|
+| <MethodPill method="POST" /> | `/auth/register` | `{email, password (min 8), name?}` | 201 `userResp` | 400 bind; 409 `email already registered` |
+| <MethodPill method="POST" /> | `/auth/login` | `{email, password}` | 200 `userResp` + sets both session cookies | 400 bind; 401 `invalid email or password` |
+| <MethodPill method="POST" /> | `/auth/refresh` | *(refresh cookie only)* | 200 `userResp` + rotated cookies | 401 `missing refresh token` / `invalid refresh token` / `session expired or revoked` / `invalid session` — reusing a rotated token invalidates it |
+| <MethodPill method="POST" /> | `/auth/verify-email` | `{token}` | 200 `{"verified":true}` | 400 `invalid verification token` / `verification token expired or already used` |
+| <MethodPill method="POST" /> | `/auth/resend-verification` | `{email}` | 200 `{"sent":true}` — always (existence not disclosed) | 400 bind |
+| <MethodPill method="POST" /> | `/auth/forgot-password` | `{email}` | 200 `{"sent":true}` — always | 400 bind |
+| <MethodPill method="POST" /> | `/auth/reset-password` | `{token, new_password (min 8)}` | 200 `{"reset":true}`; revokes all sessions | 400 `invalid reset token` / `reset token expired or already used` |
 
-### Auth — authenticated
+### Auth — account (`user auth`)
 
-| Method | Path | Notes |
-|---|---|---|
-| <MethodPill method="POST" /> | `/auth/logout` | ends the current session |
-| <MethodPill method="POST" /> | `/auth/change-password` | `{current, new}` |
-| <MethodPill method="GET" /> | `/me` | current user |
-| <MethodPill method="GET" /> | `/me/sessions` | active sessions |
-| <MethodPill method="DELETE" /> | `/me/sessions/:id` | revoke one session |
-| <MethodPill method="POST" /> | `/invitations/accept` | accept an org invitation by token |
+| Method | Path | Body / params | Response | Errors |
+|---|---|---|---|---|
+| <MethodPill method="GET" /> | `/me` | — | 200 `{"user": userResp, "orgs": [{org, role}]}` | 401 |
+| <MethodPill method="GET" /> | `/me/sessions` | — | 200 `{"sessions":[sessionRow]}` — live **and** revoked; `current: true` on the caller's own (cookie auth only — API-token calls have no session row) | 401 |
+| <MethodPill method="DELETE" /> | `/me/sessions/:id` | `:id` session UUID | 200 revoked session | 404 `session not found` (including other users' sessions — they are not enumerable for you) |
+| <MethodPill method="POST" /> | `/auth/logout` | — | 200 `{"logged_out":true}`, clears cookies | 401 |
+| <MethodPill method="POST" /> | `/auth/change-password` | `{current_password, new_password (min 8)}` | 200 `{"changed":true}`; revokes **all** sessions, current included | 400 bind; 403 `current password is incorrect` |
+| <MethodPill method="POST" /> | `/invitations/accept` | `{token}` | 200 `memberResp` — idempotent; works pre-login (creates the account) or post-login (joins the org) | 400 `invalid invitation token` / `invitation expired or already used` |
 
 ### Orgs
 
-| Method | Path | Notes |
-|---|---|---|
-| <MethodPill method="GET" /> | `/orgs` | orgs of the current user |
-| <MethodPill method="POST" /> | `/orgs` | create; creator becomes owner |
-| <MethodPill method="GET" /> / <MethodPill method="PATCH" /> / <MethodPill method="DELETE" /> | `/orgs/:slug` | read / update / delete |
+| Method | Path | Perm gate | Body | Response | Errors |
+|---|---|---|---|---|---|
+| <MethodPill method="POST" /> | `/orgs` | user | `{name (req), slug?}` | 201 `Organization` | 400 `organization needs a name or slug`; 409 `organization slug already taken` |
+| <MethodPill method="GET" /> | `/orgs` | user | — | 200 array of `Organization` (the caller's memberships) | 401 |
+| <MethodPill method="GET" /> | `/orgs/:slug` | `org.read` | — | 200 `{"org", "member_count", "role"}` | 404 cross-org/non-member |
+| <MethodPill method="PATCH" /> | `/orgs/:slug` | `org.manage` | `{name (req)}` | 200 `Organization` | 400; 404 |
+| <MethodPill method="DELETE" /> | `/orgs/:slug` | `org.manage` | — | 200 `{"deleted":true}` | 404 |
+| <MethodPill method="GET" /> | `/orgs/:slug/channels` | `org.read` | — | 200 array of `orgChannelView` — every channel of every app in the org, joined with owning-app slug/name and target version | 404 |
 
 ### Members & invitations (`/orgs/:slug/...`)
 
-| Method | Path | Notes |
-|---|---|---|
-| <MethodPill method="GET" /> | `/members` | list members |
-| <MethodPill method="POST" /> | `/members` | add an existing user `{email, role}` |
-| <MethodPill method="PATCH" /> | `/members/:userID` | set role |
-| <MethodPill method="DELETE" /> | `/members/:userID` | remove |
-| <MethodPill method="GET" /> | `/invitations` | list pending invitations |
-| <MethodPill method="POST" /> | `/invitations` | create `{email, role}` |
+| Method | Path | Perm gate | Body | Response | Errors |
+|---|---|---|---|---|---|
+| <MethodPill method="GET" /> | `/members` | `org.read` | — | 200 array of `memberResp` | 404 |
+| <MethodPill method="POST" /> | `/members` | `members.manage` | `{email (req), role (req)}` | 201 `memberResp` — **existing users only** | 400; 403; 404 `no user with that email; send an invitation instead`; 409 `already a member` |
+| <MethodPill method="PATCH" /> | `/members/:userID` | `members.manage` | `{role (req)}` | 200 `memberResp` | 400 `invalid user id`; 403; 404 `member not found` |
+| <MethodPill method="DELETE" /> | `/members/:userID` | `members.manage` | — | 200 `{"removed":true}` | 400; 403; 404 |
+| <MethodPill method="GET" /> | `/invitations` | `members.manage` | — | 200 array of `Invitation` (pending only) | 404 |
+| <MethodPill method="POST" /> | `/invitations` | `members.manage` | `{email (req), role (req)}` | 201 `Invitation` (link goes to the log transport in dev) | 400; 403 |
+
+403s on members routes encode the role-tier matrix (owners can't be demoted
+or removed by non-owners; only owners grant `owner`) — but since every role
+passes `members.manage`, in practice a 403 means you are not a member at
+all.
 
 ### API tokens (`/orgs/:slug/api-tokens`)
 
-| Method | Path | Notes |
-|---|---|---|
-| <MethodPill method="POST" /> | `` | mint; plaintext returned once |
-| <MethodPill method="GET" /> | `` | list token metadata |
-| <MethodPill method="DELETE" /> | `/:id` | revoke |
+| Method | Path | Perm gate | Body | Response | Errors |
+|---|---|---|---|---|---|
+| <MethodPill method="POST" /> | `` | `tokens.mint` | `{name (req)}` | 201 `APITokenCreated` — the plaintext `token` is **shown exactly once**; tokens are scoped to `["all"]` | 400; 500 |
+| <MethodPill method="GET" /> | `` | `org.read` | — | 200 array of `APIToken` (the hash is never serialized) | 404 |
+| <MethodPill method="DELETE" /> | `/:id` | `tokens.mint` | — | 200 `{"revoked":true}` — immediate | 400 `invalid token id`; 404 `token not found or already revoked` |
 
 ### Apps (`/orgs/:slug/apps`)
 
-| Method | Path | Notes |
-|---|---|---|
-| <MethodPill method="GET" /> / <MethodPill method="POST" /> | `` | list / register `{name, kind, bundle_id}` |
-| <MethodPill method="GET" /> / <MethodPill method="PATCH" /> / <MethodPill method="DELETE" /> | `/:app` | read / update (incl. `size_budget_bytes`) / delete |
-| <MethodPill method="POST" /> | `/:app/device-key` | mint device key (rotates) |
-| <MethodPill method="GET" /> | `/:app/devices` | devices seen for this app |
-| <MethodPill method="GET" /> | `/:app/analytics` | per-app analytics aggregates |
+| Method | Path | Perm gate | Body | Response | Errors |
+|---|---|---|---|---|---|
+| <MethodPill method="GET" /> | `` | `org.read` | — | 200 array of `App` | 404 |
+| <MethodPill method="POST" /> | `` | `apps.manage` | `{name (req), kind (req: host\|mini), slug?, bundle_id?, min_host_version?}` | 201 `App` — the app is born with its `staging`/`beta`/`production` channels | 400 bind; 409 `app slug already exists in this org` |
+| <MethodPill method="GET" /> | `/:app` | `org.read` | — | 200 `App` | 404 `app not found` |
+| <MethodPill method="PATCH" /> | `/:app` | `apps.manage` | `{name?, bundle_id?, min_host_version?, size_budget_bytes?}` — a number sets the budget, `null` clears it | 200 `App` | 400 `size_budget_bytes must be zero or greater`; 404 |
+| <MethodPill method="DELETE" /> | `/:app` | `apps.manage` | — | 200 `{"deleted":true}` — deletes releases with it; published objects in storage are intentionally not cleaned | 404 |
+| <MethodPill method="POST" /> | `/:app/device-key` | `apps.manage` | — | 201 `{"key", "app_id"}` — mints **or rotates**; plaintext shown once | 404; 500 |
 
 ### Channels (`/orgs/:slug/apps/:app/channels`)
 
-| Method | Path | Notes |
-|---|---|---|
-| <MethodPill method="GET" /> / <MethodPill method="POST" /> | `` | list / create `{name}` |
-| <MethodPill method="PATCH" /> | `/:channel` | update rollout percentage |
-| <MethodPill method="GET" /> | `/:channel/history` | channel-target event record |
+| Method | Path | Perm gate | Body / params | Response | Errors |
+|---|---|---|---|---|---|
+| <MethodPill method="GET" /> | `` | `org.read` | — | 200 array of `Channel` | 404 |
+| <MethodPill method="POST" /> | `` | `apps.manage` | `{name (req)}` | 201 `Channel` | 400; 409 `channel name X is reserved for environments` / `channel already exists` |
+| <MethodPill method="PATCH" /> | `/:channel` | `apps.manage` | `{rollout_percentage?, target_release_id?}` — either or both; empty body → 400 | 200 `Channel`; retargets are recorded in history | 400 `invalid target_release_id` / `nothing to update`; 404 channel or target release; 409 `channel target must be a published or superseded release` |
+| <MethodPill method="GET" /> | `/:channel/history` | `org.read` | — | 200 array of `channelEventView`, newest first | 404 `channel not found` |
 
-### Releases (`/orgs/:slug/apps/:app/releases` and `/api/v1/releases`)
+### Releases
 
-| Method | Path | Notes |
-|---|---|---|
-| <MethodPill method="GET" /> | `/orgs/:slug/apps/:app/releases` | list (filter by environment) |
-| <MethodPill method="POST" /> | `/orgs/:slug/apps/:app/releases` | create draft `{version, platform, runtime, …}` — returns presigned PUTs |
-| <MethodPill method="POST" /> | `/releases/:id/complete-upload` | verify artifacts in storage |
-| <MethodPill method="POST" /> | `/releases/:id/publish` | publish to a channel |
-| <MethodPill method="POST" /> | `/releases/:id/promote` | promote forward `{to}` |
-| <MethodPill method="POST" /> | `/releases/:id/rollback` | re-point channel at previous |
-| <MethodPill method="GET" /> | `/releases/:id` | release + artifacts |
-| <MethodPill method="DELETE" /> | `/releases/:id` | delete |
+| Method | Path | Perm gate | Body | Response | Errors |
+|---|---|---|---|---|---|
+| <MethodPill method="GET" /> | `/orgs/:slug/apps/:app/releases` | `org.read` | — | 200 array of `Release`, newest first. **No filter parameter exists** — filter client-side (the CLI's `--env` does) | 404 |
+| <MethodPill method="POST" /> | `/orgs/:slug/apps/:app/releases` | `releases.draft` | `{version (req), platform (req: ios\|android), runtime (req: jsc\|hermes), channel? (default "production"), artifacts (req, ≥1): [{filename (req), kind (req: manifest\|container\|chunk\|asset), content_type?, sha256?, size_bytes?}]}` | 201 `releaseCreated` — the draft plus a presigned PUT `upload_url` per artifact | 400 bind / `artifacts must include exactly one manifest kind`; 409 `release version/platform/runtime already exists`; 502 presign |
+| <MethodPill method="POST" /> | `/releases/:id/complete-upload` | `releases.draft` | — | 200 `{"release", "app", "complete":true}` — the server HEAD-checks every artifact in storage | 404; 409 `{"error":"artifacts missing from storage","missing":[keys]}`; 502 probe |
+| <MethodPill method="POST" /> | `/releases/:id/publish` | `releases.publish` | — | 200 `Release` — the channel pointer moves, the prior target becomes `superseded`; an over-budget publish still succeeds but records `budget_warning` | 404; 409 (release not in a publishable state); 500 |
+| <MethodPill method="POST" /> | `/orgs/:slug/apps/:app/releases/:id/promote` | `releases.publish` | `{to (req)}` — note this is the **only release action nested under orgs/apps** | 201 promoted `Release` — a new row sharing the source artifacts, `promoted_from_release_id` set | 400 bind; 404 release/env channel; 409 `already promoted to this environment` / backward or same-env promote refused |
+| <MethodPill method="POST" /> | `/releases/:id/rollback` | `releases.publish` | — | 200 `Release` — status `rolled_back`; every channel targeting it re-points at the prior published/superseded release. **Metadata-only: no objects are deleted.** | 404; 409 `no channel currently targets this release` / `no earlier published release to roll back to` |
+| <MethodPill method="DELETE" /> | `/releases/:id` | `releases.publish` | — | 200 `{"deleted":true}` — **drafts only**; published artifacts are immutable | 404; 409 `only draft releases can be deleted; roll back instead`; 502 object delete |
+| <MethodPill method="GET" /> | `/releases/:id` | `org.read` | — | 200 `{"release", "artifacts"}` | 404 |
 
-### Device surface (`/device/v1`, `X-FloTA-App-Key`)
+### Analytics & devices (`/orgs/:slug/apps/:app/...`)
 
-| Method | Path | Notes |
-|---|---|---|
-| <MethodPill method="GET" /> | `/resolve?app=&channel=&platform=&runtime=` | the [resolve contract](/reference/resolve-contract) |
-| <MethodPill method="POST" /> | `/events` | analytics ingest `{events: [...]}` — idempotent by client event id |
-| <MethodPill method="GET" /> | `/bundles/*key` | fetch a stored bundle by object key |
+| Method | Path | Perm gate | Query params | Response | Errors |
+|---|---|---|---|---|---|
+| <MethodPill method="GET" /> | `/analytics` | `org.read` | `metric` (open\|download\|install\|rollback\|resolve_miss, default open), `from`/`to` (RFC3339, default now−7d → now), `groupBy` (hour\|day, default day), `by` (release\|platform\|version, default platform), `channel` | 200 array of `AggRow` | 400 `unknown metric X` / `from must be RFC3339` / `to must be RFC3339` / `groupBy must be hour or day` / `by must be release, platform, or version`; 500 `query failed` |
+| <MethodPill method="GET" /> | `/devices` | `org.read` | `limit` (1–200, default 50), `offset` (≥0) | 200 `{"devices":[…], "total", "limit", "offset"}` — an **object, not an array** | 400 `limit must be an integer between 1 and 200` / `offset must be a non-negative integer`; 404 |
 
-## Analytics
+### Device surface (`/device/v1`, `X-FloTA-App-Key`, per-app rate limit)
 
-`GET /orgs/:slug/apps/:app/analytics?from=&to=&granularity=` aggregates device
-events per app — counts per release, per platform, per version, with
-time-range and granularity query parameters (both optional). Returns rows of
-`AnalyticsAggRow` (see the [TS SDK](/reference/ts-sdk)).
+| Method | Path | Params | Response | Errors |
+|---|---|---|---|---|
+| <MethodPill method="GET" /> | `/resolve` | query: `app` (must match the key's app), `channel` (default production), `platform`, `runtime`, `hostVersion`, `deviceId` (UUID; upserts the device — this is what populates the dashboard's devices inventory) | 200 `ResolveResponse` (below) | 401 missing/unknown key / `app key does not match requested app`; 404 `no published release on channel X` (a `resolve_miss` is recorded); 409 `{"error":"incompatible release","constraint":…}` (platform/runtime mismatch or host semver below `min_host_version`); 502 presign |
+| <MethodPill method="POST" /> | `/events` | body `{events: [DeviceEvent]}` (≥1), each `{id, type, device_id?, release_id?, platform, app_version, occurred_at?, payload?}`; `type` is one of open\|download\|install\|rollback\|resolve_miss | 200 `{"accepted", "duplicates"}` — **idempotent by client event UUID** | 400 bind / invalid events |
+| <MethodPill method="GET" /> | `/bundles/*key` | wildcard key under `<org>/<app>/` | 200 binary stream with the stored `Content-Type` and `Cache-Control: private, max-age=60` | 404 `not found` (outside the tenant tree) / `bundle not found` |
+
+The full resolve contract — semantics, the `rollout` object, and the SDK's
+fallback behavior — is on the [resolve contract](/reference/resolve-contract)
+page.
+
+## Release lifecycle semantics
+
+The 409 conditions above dominate day-to-day API use; they all come from one
+state machine:
+
+- **draft → published.** Create the draft (presigned PUTs minted), upload
+  the bytes, `complete-upload` (server HEAD-checks storage), `publish`
+  (the channel pointer moves; the previous target becomes `superseded` but
+  stays servable for devices still referencing it).
+- **Promote is forward-only** along `staging → beta → production`, refused
+  for same-environment and backward moves (409). It creates a **new release
+  row sharing the source artifact objects** — no bytes move — and records
+  `promoted_from_release_id`.
+- **Rollback is metadata-only.** The bad release becomes `rolled_back`;
+  channels that targeted it re-point at the prior published/superseded
+  release. 409 when no channel targets it or there is nothing earlier to
+  roll back to.
+- **Delete is drafts-only** (409 otherwise — roll back instead). Published
+  artifact objects are never deleted from storage by lifecycle actions.
+- **Budgets warn, never block.** A publish strictly above the app's
+  `size_budget_bytes` succeeds and records a `budget_warning` on the release
+  (`{"code":"size_budget_exceeded","budget_bytes","actual_bytes","previous_bytes"}`).
+
+## Response schemas
+
+Every shape referenced above, verbatim from the wire:
+
+```ts
+// Auth & members
+userResp      = { id, email, name, email_verified_at }
+memberResp    = { id, email?, name?, role, user_id }
+sessionRow    = { id, user_agent?, ip?, current: boolean, revoked_at?, created_at }
+
+// Releases
+releaseCreated = Release & { artifacts: (ReleaseArtifact & { upload_url })[] }
+ReleaseArtifact = { id, release_id, filename, kind, content_type?, s3_key, sha256?, size_bytes?, created_at }
+
+// Devices
+ResolveResponse = {
+  app, release, channel: string,
+  entry: string,                        // presigned GET of mf-manifest.json (MF-2 remote definition)
+  integrity: { sha256: string },
+  cache: { maxAgeSec: number },
+  rollout?: { percentage: number; in_cohort: boolean },  // present only while < 100%
+}
+deviceListResponse = { devices: Device[], total, limit, offset }
+
+// Channels & analytics
+channelEventView = { id, event_type, release_id, release_version, actor_id, actor_name?, actor_email?, payload, created_at }
+orgChannelView   = { id, app_id, app: {slug, name}, name, target_release_id?, target_version?, rollout_percentage, created_at, updated_at }
+AggRow           = { bucket, group, count }
+```
+
+Entity types (`Release`, `App`, `Channel`, `APIToken`, `Invitation`, …) are
+documented field-by-field in the [TS SDK](/ts-sdk#wire-types) — the SDK's
+types are generated from the same shapes.
+
+## Serving the docs & Swagger
+
+- `GET /swagger/*` mounts only when the server runs with
+  `FLOTA_ENABLE_SWAGGER=true` (`config.go`, `router.go`). The compose stack
+  does not set it by default — the Swagger UI URL 404s on a plain boot.
+- These docs themselves are served by the server when `FLOTA_DOCS_DIR`
+  points at a Docusaurus build (see
+  [Configuration](/reference/configuration)).
+- The generated OpenAPI spec mixes top-level (`/api/v1/releases/:id/...`)
+  and nested (`/orgs/:slug/apps/:app/releases/:id/promote`) addressing
+  without distinction — both are real routes; this page states the address
+  style each route actually uses.
 
 ## See also
 
 - [Resolve contract](/reference/resolve-contract)
 - [Configuration](/reference/configuration)
 - The CLI and SDK references map 1:1 onto these endpoints:
-  [CLI](/reference/cli) · [TS SDK](/reference/ts-sdk)
+  [CLI](/cli) · [TS SDK](/ts-sdk)

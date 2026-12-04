@@ -1,0 +1,38 @@
+---
+title: Devices
+sidebar_position: 11
+---
+
+# Devices
+
+The Devices tab (`/{org}/apps/{app}/devices`) is a **read-only inventory** of
+the devices that have resolved on this app. There is nothing to configure
+here — devices appear through the resolve hot path: the first time a device
+with your app key calls
+[`/device/v1/resolve`](/reference/resolve-contract), it is registered and
+shows up here. No extra instrumentation is needed.
+
+## The table
+
+| Column | Shows |
+|---|---|
+| Device id | monospace |
+| Platform | `ios` / `android` |
+| Model | `—` when unknown |
+| OS | `—` when unknown |
+| Last release | the last release version the device resolved, `—` when none |
+| Last seen | relative time |
+
+## Pagination
+
+50 devices per page, with **Previous / Next** buttons clamped to the total.
+The header shows `{total} total`, so you always know how many pages exist.
+
+## Empty state
+
+"No devices seen yet — devices appear here once a release SDK resolves on
+this app's device route."
+
+If this stays empty while releases are live, check that devices are using
+the app's device key and resolving the right channel — see the
+[resolve contract](/reference/resolve-contract).

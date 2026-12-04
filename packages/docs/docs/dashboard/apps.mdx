@@ -1,0 +1,68 @@
+---
+title: Apps
+sidebar_position: 6
+---
+
+# Apps
+
+Three screens cover the app lifecycle: the list, the register form, and the
+app-detail shell every other tab hangs off.
+
+## The apps list (`/{org}/apps`)
+
+A table of the org's apps:
+
+| Column | Shows |
+|---|---|
+| App name | link to the app's detail page, with a square avatar |
+| Type | pill — **Host app** (positive) or **Mini app** (neutral) |
+| Bundle ID | monospace, `—` when unset |
+| Min host version | `—` when unset |
+| Latest version | the newest servable release, `—` when none |
+
+The **Latest version** column is computed client-side: each row fans out to
+that app's releases and reports the newest *published-or-superseded* release
+(drafts and rolled-back releases never count). While an app's releases are
+still loading, its cell shows `…`.
+
+Empty state: "No apps registered" with a **Register app** call to action.
+
+## Registering an app (`/{org}/apps/new`)
+
+A dedicated centered page (not a modal) with four fields:
+
+| Field | Values | Notes |
+|---|---|---|
+| App name | required | must be unique within the organization |
+| App type | **Mini app remote** (default) / **Host container** | the app's `kind` |
+| Bundle ID | optional | |
+| Min host version | optional | semver gate for device compatibility |
+
+Submit validates the trimmed name, registers the app, shows "App registered —
+ready to publish your first release. Opening {`{name}`}…", and **redirects to
+the new app's page after about a second**. Cancel returns to the list;
+errors show in an alert in the form.
+
+Registering an app **provisions its three environment channels**
+(`staging`, `beta`, `production`) automatically — see
+[Channels and rollouts](/dashboard/channels-and-rollouts).
+
+## The app-detail shell (`/{org}/apps/{app}`)
+
+The header line identifies the app: `{kind} · {bundle_id or slug} · min host
+{version}`. Below it, four tabs — **Releases** (default), **Analytics**,
+**Devices**, **Settings** — and an **environment switcher** segmented
+All / staging / beta / production.
+
+- The environment switcher writes a `?env=` URL parameter and the tabs
+  **preserve it** as you move between them, so a filtered view survives
+  navigation.
+- `All` shows everything unfiltered; custom channels have no tab of their
+  own — they are visible via `All` and managed in the Settings tab.
+- The switcher scopes the Releases and Analytics panels.
+
+The panels behind the tabs have their own pages:
+[Releases](/dashboard/releases), [Analytics](/dashboard/analytics),
+[Devices](/dashboard/devices), and (in the Settings tab)
+[Channels and rollouts](/dashboard/channels-and-rollouts) plus
+[Size budgets](/dashboard/size-budgets).

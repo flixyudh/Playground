@@ -1,0 +1,57 @@
+---
+title: API tokens
+sidebar_position: 5
+---
+
+# API tokens
+
+The tokens screen (`/{org}/tokens`) mints and manages **org API tokens** —
+bearer credentials for CI pipelines, scripts, and service accounts. A token
+acts as an org member; roles are display-only, so it can do everything within
+its org (see [Members and roles](/dashboard/members-and-roles)).
+
+## Creating a token
+
+**Create token** opens a modal asking for a name (placeholder `ci-deploy`).
+On success the modal shows a **one-time plaintext alert**:
+
+> Copy it now — it is shown exactly once.
+
+This is the only time the full token exists. The table afterwards shows only
+a prefix. Losing the plaintext means revoking the token and minting a new
+one — plan for a secret store, not a re-read.
+
+## The tokens table
+
+| Column | Shows |
+|---|---|
+| Name | the name you gave at creation |
+| Prefix | the token's identifying prefix (monospace) |
+| Usage | `revoked`, or `last used <relative time>` (`never` if unused) |
+| | **Revoke** (danger) on non-revoked rows |
+
+Revoking takes effect immediately: the next request with that token gets a
+401.
+
+## Empty state
+
+"No API tokens — create a token for CLI or device-server automation."
+
+## Using the token
+
+```sh
+# Per-invocation — wins over any stored credential:
+FLOTA_TOKEN=<token> flota releases list my-host --json
+
+# Or persist it as the CLI's credential:
+flota login --token <token>
+```
+
+Anywhere a session cookie works, the token works as
+`Authorization: Bearer <token>`. Full details: [CLI](/cli#credentials-and-config)
+and [REST API — auth](/reference/rest-api#authentication).
+
+:::caution Tokens are credentials
+A leaked token is full org access. Revoke and rotate it the moment it might
+have leaked — minting a new one is a one-command operation.
+:::

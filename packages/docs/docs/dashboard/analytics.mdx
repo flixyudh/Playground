@@ -1,0 +1,49 @@
+---
+title: Analytics
+sidebar_position: 10
+---
+
+# Analytics
+
+The analytics panel is the app-detail Analytics tab
+(`/{org}/apps/{app}/analytics`). It aggregates the events devices report
+through the SDK into per-app charts.
+
+## The controls
+
+- **Metric** — a chip group of the five event types: **Opens**,
+  **Downloads**, **Installs**, **Rollbacks**, **Resolve misses**.
+- **Date range** — Last 24 hours / **Last 7 days** (default) / Last 30 days.
+  Buckets follow the range: hourly for ranges up to two days, daily beyond.
+- **Group by** — release / platform / version (default platform).
+- An **events total** readout.
+- The app-detail **environment switcher** scopes the panel to events
+  attributed to releases on that environment's channel.
+
+## The charts
+
+Hand-drawn SVG charts follow the site theme: a line chart (one polyline per
+group, with first/last bucket and max labels) and a bar chart (grouped bars
+per bucket), with a legend.
+
+One behavior to know: **charts don't blank while refetching.** Change the
+date range and the previous chart stays on screen until the new data
+arrives.
+
+## Empty and error states
+
+- Empty: "No {`{metric}`} reported yet — devices report these events through the
+  SDK." Analytics needs device traffic; nothing shows until a device with
+  the SDK resolves.
+- Loading: a spinner. Errors: a red alert.
+
+## Where the events come from
+
+With [`createFlota`](/ts-sdk#install--init) integrated, `open` is reported
+once per session and `download`/`install` once per release load, deduped by
+release id. `rollback` and `resolve_miss` are **not** emitted automatically —
+a host tracks them via `flota.track` if it wants them (and note the server
+already records a `resolve_miss` on a 404 resolve, so track it manually only
+outside that path). See
+[the SDK analytics section](/ts-sdk#analytics--analyticsreporter) for the
+batching and retry behavior.

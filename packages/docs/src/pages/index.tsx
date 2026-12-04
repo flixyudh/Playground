@@ -5,65 +5,64 @@ import type { ReactNode } from 'react';
 
 const features = [
   {
-    title: 'Multi-tenant control plane',
+    title: 'Dashboard',
     body: (
       <>
-        Organizations, apps, members, and API tokens — the management layer over
-        every Re.Pack pure-runtime host and mini-app you ship.
+        A how-to for every screen — orgs, apps, releases, channels, rollouts,
+        budgets, analytics, devices.
       </>
     ),
-    href: '/intro#what-flota-manages',
+    href: '/dashboard',
   },
   {
-    title: 'Release lifecycle',
+    title: 'CLI',
     body: (
       <>
-        Publish versioned JS bundles and federation assets through staging,
-        beta, and production environments with promotion, rollback, and
-        lineage.
+        The complete <code>flota</code> manual: every command, flag, default,
+        and exit code, with a worked example per workflow.
       </>
     ),
-    href: '/guides/channels-and-environments',
+    href: '/cli',
   },
   {
-    title: 'Device resolve',
+    title: 'SDK',
     body: (
       <>
-        Every device asks one endpoint which release to load — answered with a
-        presigned manifest entry, a SHA-256 integrity hash, and a cache policy.
+        Every export of <code>@flota/sdk</code> with runnable examples —
+        resolve, bundle verification, the offline cache, analytics.
+      </>
+    ),
+    href: '/ts-sdk',
+  },
+  {
+    title: 'REST API',
+    body: (
+      <>
+        Every endpoint with auth models, bodies, response shapes, and error
+        codes — plus the release-lifecycle semantics behind the 409s.
+      </>
+    ),
+    href: '/reference/rest-api',
+  },
+  {
+    title: 'Resolve contract',
+    body: (
+      <>
+        The wire contract every device speaks: presigned manifest entry,
+        integrity hash, cache policy, rollout cohort.
       </>
     ),
     href: '/reference/resolve-contract',
   },
   {
-    title: 'Staged rollouts',
+    title: 'Configuration',
     body: (
       <>
-        Roll a release out to a percentage of devices with device-stable
-        bucketing, then promote when the cohort is healthy.
+        Every <code>FLOTA_*</code> environment variable, its default, and the
+        two boot checks production enforces.
       </>
     ),
-    href: '/guides/staged-rollouts',
-  },
-  {
-    title: 'TypeScript SDK',
-    body: (
-      <>
-        The TS SDK wires resolve straight into Re.Pack&apos;s ScriptManager,
-        with bundle integrity verification and lifecycle analytics.
-      </>
-    ),
-    href: '/tutorial/ts-sdk-host',
-  },
-  {
-    title: 'Analytics',
-    body: (
-      <>
-        Resolve, download, and install events flow back from devices, batched
-        and deduplicated, and aggregate into per-app analytics.
-      </>
-    ),
-    href: '/reference/rest-api#analytics',
+    href: '/reference/configuration',
   },
 ];
 
@@ -87,11 +86,11 @@ export default function Home(): ReactNode {
           <h1 className="hero__title">FLOTA</h1>
           <p className="hero__subtitle">{siteConfig.tagline}</p>
           <div>
-            <Link className="button button--secondary button--lg margin-right--sm" to="/quickstart">
-              Quickstart — one command
+            <Link className="button button--secondary button--lg margin-right--sm" to="/dashboard">
+              Using the dashboard
             </Link>
-            <Link className="button button--secondary button--outline button--lg" to="/tutorial/publish-via-cli">
-              Publish your first release
+            <Link className="button button--secondary button--outline button--lg" to="/run-it">
+              Run it in one command
             </Link>
           </div>
         </div>
@@ -108,22 +107,17 @@ export default function Home(): ReactNode {
         </section>
         <section className="margin-bottom--xl">
           <div className="container">
-            <h2>Get running in one command</h2>
+            <h2>Get a stack running</h2>
             <p>
-              The Docker quickstart brings up the API, the dashboard, Postgres,
-              and RustFS together at one URL — no configuration required:
+              Docker Compose brings up the API, the dashboard, Postgres, and
+              RustFS together at one URL — no configuration required:
             </p>
             <div>
-              <code>
-                docker compose up -d
-              </code>
+              <code>docker compose up -d</code>
             </div>
             <p>
-              Then load demo data with <code>pnpm seed</code> and log in at{' '}
-              <code>http://localhost:8080</code>. The{' '}
-              <Link to="/quickstart">Quickstart</Link> has every step, and
-              the <Link to="/demo">demo walkthrough</Link> tours the
-              seeded data.
+              <Link to="/run-it">Run it</Link> has every step, from seed data
+              to the log-transport email links.
             </p>
           </div>
         </section>

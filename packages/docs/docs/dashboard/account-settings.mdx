@@ -1,0 +1,45 @@
+---
+title: Account settings
+sidebar_position: 12
+---
+
+# Account settings
+
+The settings screen (`/settings`) has three cards: sessions, profile, and
+password.
+
+## Sessions
+
+A list of **every session — live and revoked** — for your account, one row
+per sign-in: the user agent (or "Unknown client"), and a description line
+with the IP, last-used time, and markers — **"· this session"** on the
+session you are using now and **"· revoked"** on dead ones.
+
+- **Revoke** appears on non-revoked rows, one at a time (the button disables
+  while its request is in flight).
+- Revoking **the current session signs that browser out on its next
+  request** — revocation is metadata-only, and the next API call fails,
+  which triggers the normal silent-refresh → sign-out landing on
+  `/login?next=…`.
+- Loading reserves its height (no layout shift); empty text: "No active
+  sessions."; errors show an alert.
+
+Programmatic equivalent: `GET /me/sessions` and
+`DELETE /me/sessions/:id` ([REST API](/reference/rest-api#auth--account)).
+
+## Profile
+
+Your name and email. When the email is not yet verified, a **Resend
+verification email** button appears (success: "Verification email sent
+— server log in development"); once verified, a positive **Email
+verified** pill replaces it.
+
+## Change password
+
+Current password plus a new one (at least 8 characters, validated
+client-side). Success replaces the form with:
+
+> Password changed. All sessions were revoked — log in again with the new
+> password.
+
+That revocation includes the session you changed it from — this is expected.

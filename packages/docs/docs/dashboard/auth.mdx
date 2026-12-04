@@ -1,0 +1,68 @@
+---
+title: Auth screens
+sidebar_position: 2
+---
+
+# Sign in and account creation
+
+Six screens handle identity. They all share one centered-card layout, inline
+validation, and a red alert for failures; submit buttons disable and relabel
+while a request is in flight.
+
+## Sign in (`/login`)
+
+Email and password, with the browser's autofill wired up. Submitting with
+either field empty shows a validation error without a network call.
+
+On success the dashboard loads your profile and memberships, then navigates
+to where you were headed — the `next` address from a sign-out redirect — or
+to `/overview` by default.
+
+Footer links: **Register**, **Forgot password?**, and **Verify email**.
+
+## Register (`/register`)
+
+Fields: name (required), email (checked against a simple email pattern), and
+password (at least 8 characters). Each field shows its own error; the whole
+form stays put on failure.
+
+Success swaps the form for a **"Check your email"** screen. In a local stack
+there is no mail server: verification links are printed to the **server log**
+(`docker compose logs flota`).
+
+## Forgot password (`/forgot-password`)
+
+Submit an email address; a success alert confirms a single-use reset link
+was sent (again, visible in the server log in development). The response is
+identical whether or not the address is registered — nothing is disclosed.
+
+## Reset password (`/reset-password`)
+
+This screen is only useful with a `?token=` search parameter from the reset
+link. Without it, the submit button is disabled. The new password must be at
+least 8 characters. Success confirms that **all sessions were revoked** and
+offers a "Go to login" button.
+
+## Verify email (`/verify-email`)
+
+A token input, prefilled from `?token=` when present. Success confirms
+"you can log in now". Email verification is **not** required to log in on a
+local stack.
+
+## Accept an invitation (`/invite`)
+
+The landing page for invitation links. It renders one of two ways:
+
+- **Logged out** — an explanation plus "Log in to accept", preserving the
+  return address.
+- **Logged in** — an **Accept invitation** button. Accepting refreshes your
+  memberships and confirms "the org is now in your switcher", with a
+  continue button back to the dashboard.
+
+Invitations are created on the
+[Members and roles](/dashboard/members-and-roles) screen.
+
+## Not found (any other address)
+
+A branded 404 card with **Go home** and **Dashboard** buttons. It shows no
+error detail by design — the message belongs in the console.

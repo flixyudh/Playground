@@ -78,8 +78,13 @@ const config: Config = {
         },
         { to: '/intro', label: 'Docs', position: 'left' },
         {
-          to: '/reference/cli',
-          label: 'CLI Reference',
+          to: '/cli',
+          label: 'CLI',
+          position: 'left',
+        },
+        {
+          to: '/ts-sdk',
+          label: 'SDK',
           position: 'left',
         },
         {
@@ -103,18 +108,18 @@ const config: Config = {
       style: 'dark',
       links: [
         {
-          title: 'Getting Started',
+          title: 'Overview',
           items: [
             { label: 'What is FLOTA?', to: '/intro' },
-            { label: 'Quickstart', to: '/quickstart' },
-            { label: 'Local development', to: '/local-development' },
+            { label: 'Run it', to: '/run-it' },
           ],
         },
         {
-          title: 'Learn',
+          title: 'Usage',
           items: [
-            { label: 'Tutorial', to: '/category/tutorial' },
-            { label: 'Demo walkthrough', to: '/demo' },
+            { label: 'Dashboard', to: '/dashboard' },
+            { label: 'CLI', to: '/cli' },
+            { label: 'SDK', to: '/ts-sdk' },
           ],
         },
         {

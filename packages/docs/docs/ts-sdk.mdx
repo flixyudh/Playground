@@ -1,0 +1,377 @@
+---
+title: The @flota/sdk guide
+sidebar_position: 14
+---
+
+# TypeScript SDK — `@flota/sdk`
+
+The TypeScript SDK (`packages/ts-sdk`) is the browser/React Native/Node
+client for FLOTA. It is **ESM-only with zero runtime dependencies**; the
+single optional peer dependency is `@callstack/repack >= 3`, used only by
+the Re.Pack resolver adapter (never imported at runtime). Requires Node ≥ 18.
+
+The public surface is four conceptual layers plus the HTTP plumbing they
+share:
+
+1. **[Control plane](#the-http-layer)** — `FlotaClient`: every management
+   endpoint.
+2. **[Device plane](#deviceclient--the-device-surface)** — `DeviceClient`:
+   resolve, bundle fetch with integrity verification.
+3. **[Persistent cache](#the-persistent-resolve-cache)** — storage adapters
+   and the offline last-good fallback.
+4. **[Analytics](#analytics--the-analyticsreporter)** — `AnalyticsReporter`
+   and the automatic lifecycle events of `createFlota`.
+5. **[Re.Pack resolver](#repck-resolver--createscriptresolver)** and the
+   [wire types](#wire-types).
+
+## Install & init
+
+```sh
+pnpm add @flota/sdk
+pnpm add @callstack/repack   # optional peer, >= 3, for the Re.Pack resolver
+```
+
+Two client constructors, two auth models:
+
+```ts
+import { FlotaClient, DeviceClient } from '@flota/sdk';
+
+// Control plane — cookie session (browser) or bearer token (automation):
+const client = new FlotaClient({
+  baseUrl: 'http://localhost:8080',
+  auth: { kind: 'cookie' },              // or { kind: 'bearer', token }
+});
+
+// Device plane — per-app device key, not user identity:
+const device = new DeviceClient({
+  baseUrl: 'http://localhost:8080',
+  appKey: '<device key>',                // sent as X-FloTA-App-Key
+  appSlug: 'my-host',
+  storage,                               // optional — see the cache section
+  onStorageError: (err) => console.warn('resolve cache unavailable', err),
+});
+```
+
+Both accept an injectable `fetchImpl` for tests. Every failure surfaces as
+an [`ApiError`](#the-http-layer) (or the device error classes below) — there
+are no retries and no timeouts at this layer.
+
+## FlotaClient — the control-plane surface
+
+Every method maps 1:1 onto a REST endpoint
+([full route detail](/reference/rest-api)):
+
+| Group | Methods |
+|---|---|
+| Auth | `register`, `login`, `logout`, `refresh`, `verifyEmail`, `resendVerification`, `forgotPassword`, `resetPassword`, `changePassword`, `me` |
+| Orgs | `createOrg`, `listOrgs`, `getOrg`, `updateOrg`, `deleteOrg` |
+| Members | `listMembers`, `addMember`, `setMemberRole`, `removeMember` |
+| Invitations | `listInvitations`, `createInvitation`, `acceptInvitation` |
+| API tokens | `createAPIToken` (plaintext shown once), `listAPITokens`, `revokeAPIToken` |
+| Apps | `listApps`, `createApp`, `getApp`, `updateApp`, `deleteApp`, `mintDeviceKey` |
+| Channels | `listChannels`, `createChannel`, `updateChannelRollout` |
+| Releases | `listReleases`, `createRelease`, `getRelease`, `completeUpload`, `publish`, `rollback`, `promoteRelease`, `deleteRelease`, `uploadRelease` |
+| Analytics | `queryAnalytics` |
+
+### Uploading a release: the presigned orchestration
+
+`uploadRelease` chains the whole draft → upload → complete flow — publishing
+stays a separate deliberate step:
+
+```ts
+const { created, completed } = await client.uploadRelease('demo-org', 'my-host', {
+  version: '1.0.0',
+  platform: 'ios',
+  runtime: 'jsc',
+  channel: 'staging',
+  files: [
+    { filename: 'mf-manifest.json', data: manifestBytes },
+    { filename: 'my-host.container.bundle', data: containerBytes },
+  ],
+});
+// created: draft ReleaseCreated with per-artifact metadata
+// completed: server verification result
+
+// Publishing is its own call:
+await client.publish(created.id);
+```
+
+What it does: `createRelease` creates the draft (the response carries a
+presigned PUT `upload_url` per artifact) → each file PUTs straight to the
+object store as `application/octet-stream` (the server signs it that way —
+a different content type fails the signature) → `completeUpload` verifies
+every artifact landed in storage. Errors from a mismatched upload surface
+as `ApiError` with the raw text body.
+
+### Promotion, with the legality helpers
+
+`promoteRelease` moves a release up the fixed environment ladder
+(`staging → beta → production`). The server is authoritative, but the SDK
+exports the same rule for building better UX first:
+
+```ts
+import { isEnvironment, canPromoteTo } from '@flota/sdk';
+
+if (!isEnvironment(target)) throw new Error('not an environment channel');
+if (!canPromoteTo(currentEnv, target)) {
+  // forward-only: same-env and backward return false — use rollback instead
+}
+await client.promoteRelease('demo-org', 'my-host', releaseId, target);
+// creates a NEW release in the target channel sharing the source artifacts,
+// with promoted_from_release_id set
+```
+
+## DeviceClient — the device surface
+
+### `resolve(params?)`
+
+```ts
+const res = await device.resolve({
+  channel: 'production',   // default
+  platform: 'ios',
+  runtime: 'hermes',
+  hostVersion: '1.2.0',    // semver-checked against the app's min_host_version
+  deviceId,                // stable id — the server uses it for rollout cohorts
+});
+```
+
+`deviceId` is what makes staged-rollout cohort membership **stable per
+device** — send the same id every time. On success the response is cached in
+memory per channel and persisted through the storage adapter (best-effort;
+write failures surface via `onStorageError`, never failing the resolve).
+
+**Server verdicts always propagate, even when a cache exists:** a 401
+(unknown/mismatched key), 404 (resolve miss — nothing servable), or 409
+(incompatible platform/runtime/host version) reaches your code untouched.
+Only *network-level* failures fall back to the cache (below); with no cache
+they throw `OfflineError` (carrying `channel` and the `cause`).
+
+### Bundle fetch and integrity
+
+```ts
+// Plain fetch of a (presigned) URL:
+const bytes = await device.fetchBundle(res.entry);
+
+// Fetch by storage key, for manifests that reference keys instead of URLs:
+const byKey = await device.fetchBundleByKey('org/app/…/container.bundle');
+
+// Fetch + verify in one step — the usual path:
+const verified = await device.fetchVerifiedBundle(res);
+// throws IntegrityMismatchError (carrying .response and .actualSha256) on mismatch
+```
+
+`fetchBundle(url)` takes **only the URL** — verification lives in
+`fetchVerifiedBundle`. Hashing needs `crypto.subtle` (`sha256Hex` throws a
+clear error without it — relevant on React Native Hermes without the
+polyfill). The pure helpers are exported too: `sha256Hex`,
+`verifyBundleIntegrity`, and `isResolveResponse` for narrowing unknown JSON.
+
+### The 409 fall-back-to-cached flow
+
+A 409 body carries the failed compatibility constraint. The **static**
+`DeviceClient.constraintOf` extracts it — the documented pattern for
+"serve the cached version when the new one is incompatible":
+
+```ts
+try {
+  return await device.resolve(params);
+} catch (err) {
+  const constraint = DeviceClient.constraintOf(err); // string | undefined
+  if (constraint) {
+    // release incompatible with this host (platform/runtime/hostVersion) —
+    // fall back to the cached resolve
+  }
+  throw err;
+}
+```
+
+## The persistent resolve cache
+
+By default the device client caches in memory only — nothing survives
+restart. Pass a storage adapter to change that; on React Native,
+`AsyncStorage` satisfies the interface directly:
+
+```ts
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const device = new DeviceClient({
+  // …
+  storage: AsyncStorage,   // ResolveStorageAdapter = { getItem, setItem }
+});
+```
+
+- Cache keys are `flota:resolve:<appSlug>:<channel>` — namespaced per app
+  **and channel**. The cache is keyed per **channel only**: two resolves for
+  the same channel with different `platform`/`runtime` overwrite each other.
+- `hydrate()` loads the persisted entry into memory; call it after restart,
+  **before** the synchronous `device.cachedResolve(channel)` — which reads
+  memory only.
+- Corrupt entries never break a resolve: unparseable or wrong-shape data is
+  surfaced via `onStorageError` and treated as absent (network-only).
+
+### The TTL story, honestly
+
+The resolve response carries `cache.maxAgeSec` (server default 60 —
+`FLOTA_RESOLVE_CACHE_SEC`). **The TS SDK enforces no TTL**: it validates the
+field's shape and never reads it to expire anything. A persisted last-good
+response is served offline **indefinitely**, however old. The server's
+`maxAgeSec` is guidance for hosts that want to implement their own expiry —
+see the [resolve contract](/reference/resolve-contract#cache-maxagesec).
+(An SDK-side TTL resolver existed once, in the Go client; that client has
+been removed from the repo.)
+
+## Analytics — `AnalyticsReporter`
+
+`AnalyticsReporter` batches device events and uploads them with retries.
+`createFlota` wires one up for you (below); construct it directly only for
+custom pipelines:
+
+```ts
+import { AnalyticsReporter } from '@flota/sdk';
+
+const reporter = new AnalyticsReporter({
+  send: async (events) => ingestViaYourTransport(events), // required
+  // defaults: flushIntervalMs 10_000 (0 disables), maxBatchSize 20,
+  //           maxRetries 5, backoffBaseMs 500 (wait = base * 2^attempt)
+});
+
+const id = reporter.track({ type: 'open' });  // returns the client-minted UUID
+reporter.pending;                              // queue depth
+await reporter.flush();                        // drain now (throws after retries exhaust)
+reporter.stop();                               // clear the timer (app background)
+```
+
+Guarantees:
+
+- **Events are never dropped.** A failed batch is re-queued at the front,
+  order preserved — retries happen with exponential backoff, and re-queue
+  only after retries exhaust, so a batch is never duplicated mid-flight.
+- **Idempotency is client-minted.** Each event gets a UUID (`newEventId`)
+  the server dedupes on; re-sending after a crash cannot double-count.
+- The upload endpoint is `POST /device/v1/events` with the app key header;
+  the response is `{ accepted, duplicates }`.
+
+### What `createFlota` reports automatically
+
+```ts
+import { ScriptManager } from '@callstack/repack';
+import { createFlota } from '@flota/sdk';
+
+const flota = createFlota({
+  serverUrl: 'http://localhost:8080',
+  appKey: '<device key>',
+  appSlug: 'my-host',
+  channel: 'production',
+  storage: AsyncStorage,               // persistent offline cache
+  verify: true,                        // integrity-check the container script
+  autoEvents: { open: true, download: true, install: true }, // defaults
+});
+
+ScriptManager.shared.addResolver(flota.scriptResolver);
+// later, on app background/unmount: flota.stop();
+```
+
+- **`open`** — tracked once, synchronously at `createFlota` time.
+- **`download` + `install`** — fired once per release inside the resolver,
+  deduplicated by release id (Re.Pack calling the resolver twice for one
+  load never double-reports).
+- **Never automatic:** `rollback` and `resolve_miss` — track them via
+  `flota.track(...)` if you want them (and note the server already records a
+  `resolve_miss` on a 404 resolve — don't double-count).
+
+`FlotaRuntime` (what `createFlota` returns): `device`, `reporter`,
+`resolve(params?)` (per-call params win over the configured channel),
+`scriptResolver`, `track(event)` → client UUID, `flush()`, `stop()`.
+
+## Re.Pack resolver — `createScriptResolver`
+
+For full control, build the resolver yourself instead of using
+`createFlota`:
+
+```ts
+import { createScriptResolver } from '@flota/sdk';
+
+const resolver = createScriptResolver(device, {
+  remoteName: 'my-host',        // REQUIRED — the app's FLOTA slug
+  channel: 'beta',
+  resolveParams: { platform: 'ios', runtime: 'hermes', hostVersion: '1.2.0' },
+  verify: {
+    onMismatch: async (info) => {
+      // info: { response, expectedSha256, actualSha256 }
+      return undefined;          // defer to the next resolver (e.g. a local fallback)
+    },
+  },
+});
+ScriptManager.shared.addResolver(resolver);
+```
+
+Behavior:
+
+- **Container detection.** Only the container script routes through FLOTA —
+  script id equal to `remoteName`, `app_<remoteName>`, or
+  `<remoteName>.bundle` (`isContainerScript` is exported). Everything else
+  returns `undefined` so the next resolver handles it.
+- **Presigned entries are never cached client-side** — the resolution is
+  always `{ url: res.entry, cache: false }` because presigned URLs are
+  short-lived.
+- **The cost of `verify: true`:** the resolver downloads and hashes the
+  container **on every container load** — a full extra fetch of the bundle.
+  Without an `onMismatch` hook, a mismatch **throws**
+  `IntegrityMismatchError` — a tampered or truncated bundle is never served
+  silently.
+
+## The HTTP layer
+
+The one I/O mechanism under both clients; exported for custom integrations:
+
+| Export | Notes |
+|---|---|
+| `FlotaAuth` | `{ kind: 'bearer'; token } \| { kind: 'cookie' }` — bearer for API tokens/automation, cookie for browser sessions |
+| `HttpClient` | `request<T>(opts)` with `accept: application/json`, JSON bodies, `credentials: 'include'` in cookie mode; throws `ApiError` on any non-2xx |
+| `ApiError` | `status` + **parsed `body`** (the server's `{"error": …}` shape) |
+| `RequestOptions` / `buildUrl` | method, path, query (undefined values omitted), body, headers |
+| `errorMessage` / `parseJsonBody` | pure helpers for the `{"error": …}` convention |
+
+## Wire types
+
+`@flota/sdk` re-exports all shared types. The resolve contract:
+
+```ts
+interface ResolveResponse {
+  app: string;
+  release: string;            // release ID, not version
+  channel: string;
+  entry: string;              // presigned GET of mf-manifest.json (MF-2)
+  integrity: { sha256: string };
+  cache: { maxAgeSec: number };
+  rollout?: { percentage: number; in_cohort: boolean }; // only while < 100%
+}
+```
+
+Also exported: `ResolveParams`, `ResolveConflictBody` (`{error,
+constraint}` — the 409), `DeviceEventInput`, `WireEvent`, `IngestResult`
+(`{accepted, duplicates}`), `AnalyticsQuery`, `AnalyticsAggRow`
+(`{bucket, group, count}`), and the entity types — `User`, `Organization`,
+`Membership`, `Invitation`, `APIToken`, `App`, `Release` (with
+`promoted_from_release_id` and `budget_warning`), `BudgetWarning`,
+`ReleaseArtifact`, `Channel`, `DeviceKeyCreated`, `APITokenCreated` — plus
+the request inputs (`RegisterInput`, `CreateOrgInput`, `CreateAppInput`,
+`UpdateAppInput`, `ArtifactInput`, `CreateReleaseInput`, `UploadedArtifact`,
+`ReleaseCreated`, `CompleteUploadResult`, `CreateChannelInput`,
+`CreateInvitationInput`, `CreateAPITokenInput`) and the enums
+(`Platform`, `Runtime`, `AppKind`, `ReleaseStatus`, `ArtifactKind`, `Role`,
+`EventType`).
+
+## Error surface
+
+| Export | Meaning | Carries |
+|---|---|---|
+| `ApiError` | any non-2xx | `status`, parsed `body` |
+| `OfflineError` | network down, no cached resolve | `channel`, `cause` |
+| `IntegrityMismatchError` | bundle bytes ≠ `integrity.sha256` | `response`, `actualSha256` |
+
+## See also
+
+- [Resolve contract](/reference/resolve-contract) — the wire contract
+- [REST API](/reference/rest-api) — the endpoints these wrap
+- [Run it](/run-it) — get a stack to point the SDK at

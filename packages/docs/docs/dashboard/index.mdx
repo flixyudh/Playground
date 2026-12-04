@@ -1,0 +1,72 @@
+---
+title: Dashboard tour
+sidebar_position: 1
+---
+
+# The FLOTA dashboard
+
+The dashboard is a React admin UI served same-origin by the FLOTA API. It
+covers everything an org member does day to day: register apps, publish and
+promote releases, tune channels and staged rollouts, watch analytics, and
+manage members, tokens, and your own account.
+
+This section is a per-screen how-to. Every page names the real controls you
+will see, what each does, and what the screen looks like when it is empty,
+loading, or failing.
+
+## Screen map
+
+| Screen | Route | What you do there |
+|---|---|---|
+| Landing | `/` | Public marketing page with sign-in / get-started CTAs. |
+| Sign in & account creation | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/invite` | See [Auth screens](/dashboard/auth). |
+| Dashboard home | `/overview` | Your orgs at a glance; create an org. See [Home and orgs](/dashboard/home-and-orgs). |
+| Org overview | `/{org}/overview` | Org stats, app cards, the first-run onboarding checklist. |
+| Members | `/{org}/members` | Members table, role changes, invitations. See [Members and roles](/dashboard/members-and-roles). |
+| API tokens | `/{org}/tokens` | Mint and revoke org API tokens. See [API tokens](/dashboard/api-tokens). |
+| Apps list & register | `/{org}/apps`, `/{org}/apps/new` | See [Apps](/dashboard/apps). |
+| App detail | `/{org}/apps/{app}` | Releases tab (default), plus Analytics, Devices, and Settings tabs. Releases live in [Releases](/dashboard/releases). |
+| Release detail | `/{org}/apps/{app}/releases/{id}` | Lineage, artifacts, budget warning, size delta. Also in [Releases](/dashboard/releases). |
+| Channels (org-wide) | `/{org}/channels` | Every channel across every app, read-only. See [Channels and rollouts](/dashboard/channels-and-rollouts). |
+| Account settings | `/settings` | Sessions, profile, change password. See [Account settings](/dashboard/account-settings). |
+| Not found | anything else | Branded 404 card with links home. |
+
+The app-detail **Settings tab** (device key, size budget, per-app channels,
+danger zone) is covered in [Channels and rollouts](/dashboard/channels-and-rollouts)
+and [Size budgets](/dashboard/size-budgets).
+
+## The shell around every screen
+
+Once signed in, every screen shares one persistent shell:
+
+- **Sidebar** (left) — the FLOTA home tile, an org switcher, per-app shortcut
+  links for the current org, and a collapse/expand button. On narrow screens
+  it becomes a hamburger drawer. The org switcher persists your choice and
+  navigating to another org lands on its overview.
+- **Topbar** — breadcrumbs and page title, a global search input that filters
+  the sidebar's app shortcuts client-side, a light/system/dark theme toggle,
+  and the user menu with **Log out**.
+- **Layout stability** — remounting a page animates it in, but data does not
+  refetch if it is less than 30 seconds old; lists reserve their height while
+  loading so nothing jumps.
+
+## Auth plumbing you will see everywhere
+
+The dashboard talks to the API with cookie sessions, and two behaviors are
+visible on every screen:
+
+- **Silent refresh.** When a request comes back `401`, the dashboard runs one
+  `POST /auth/refresh` and replays the original request exactly once. You
+  only notice a problem when the refresh itself fails.
+- **Sign-out landing.** A failed refresh, an expired session, or logging out
+  clears the session and lands you on `/login?next=<where you were>` — and
+  after signing in you continue exactly where you were.
+
+Errors from any screen render in a red alert with the server's message.
+
+## Conventions used in these how-tos
+
+- **Empty state** — what the screen shows before the first entity exists.
+- **Loading** — spinners or "…" placeholders; the dashboard never blocks a
+  whole page for one slow tile.
+- **Error** — red alert with the API's message; actions keep their state.

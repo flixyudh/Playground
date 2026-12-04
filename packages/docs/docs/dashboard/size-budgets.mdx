@@ -1,0 +1,48 @@
+---
+title: Size budgets
+sidebar_position: 9
+---
+
+# Size budgets
+
+A **size budget** is a per-app soft cap on the total artifact size a publish
+may report — a guardrail against bundle bloat, set and surfaced entirely in
+the dashboard (the CLI has no budget surface; scripts use the REST API or
+the SDK).
+
+## Setting a budget (app Settings tab)
+
+The **Size budget** card in the app's Settings tab:
+
+- Edited in **megabytes**, stored as **bytes** — the form converts for you.
+- **Warn-only** by design: values above the budget are *reported, never
+  blocked* — a publish over budget always succeeds.
+- **Save** is disabled without a positive number; **Clear** (available only
+  when a budget exists) removes it (`null` = no budget, no warnings ever).
+- Success and error feedback render as alerts; the form resets from the
+  server state after a refetch.
+
+## How warnings are computed
+
+At publish time the server sums the release's reported artifact sizes and
+compares:
+
+- `actual <= budget` → no warning. **Exactly-equal sums do not warn** — the
+  comparison is strictly greater.
+- `actual > budget` → a `size_budget_exceeded` warning is stored on the
+  release with the budget, the actual total, and the previous total (the
+  release this publish superseded on the channel, when one exists).
+
+## Where the warning surfaces
+
+- **Release detail** — a budget warning alert ("Publish succeeded — this
+  release is larger than the app's guardrail allows.") with actual vs budget
+  vs previous; see [Releases](/dashboard/releases#release-detail).
+- **Release detail size line** — the bundle size shows a within/over-budget
+  pill and a colored **size delta vs the previous release on the channel**,
+  so you can see what grew.
+- **REST API / SDK** — the warning rides the release object
+  (`budget_warning`); see [REST API](/reference/rest-api#releases) for the
+  shape.
+
+Releases published before a budget existed have no warning to show.

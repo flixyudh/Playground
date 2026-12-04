@@ -1,0 +1,111 @@
+---
+title: Releases
+sidebar_position: 7
+---
+
+# Releases
+
+The releases panel is the app-detail tab at `/{org}/apps/{app}` — the release
+lifecycle lives here: upload drafts, publish, promote, roll back, and inspect
+individual releases. The lifecycle in one line: **upload creates a draft →
+publish makes it servable → promote copies it up the environment ladder →
+rollback re-points the channel → drafts can be deleted, published releases
+cannot.**
+
+## The releases table
+
+With the environment switcher on `All`, every release of the app appears,
+newest first. Columns:
+
+| Column | Shows |
+|---|---|
+| Version | monospace |
+| Platform / Runtime | `ios`/`android`, `hermes`/`jsc` |
+| Status | badge — draft, published, superseded, rolled_back |
+| Channel | the channel it targets; the channel's **current target gets a `★`**, and a promoted release adds a "promoted from {`{version}`}" provenance line |
+| Date | published time when published, otherwise created time |
+| Actions | Details, Promote, Publish, Roll back, Delete — gated per row (below) |
+
+Empty state: "No releases yet" (or "No releases on {`{env}`}" when filtered),
+with a hint naming the upload flow. Errors from any action render in a
+shared alert.
+
+### Per-row action gating
+
+The actions are not always available, and the disabled ones explain why on
+hover:
+
+| Action | Available when | Tooltip when disabled |
+|---|---|---|
+| **Details** | always | — |
+| **Promote** | the release sits on an environment channel | "Only published releases can be promoted" (drafts/rolled back) or "No later environment to promote to" |
+| **Publish** | drafts only | — |
+| **Roll back** | published or superseded **and** currently the channel's target | — |
+| **Delete** | drafts only — and it deletes immediately, with no confirmation | — |
+
+## The upload wizard
+
+**Upload release** opens a four-phase wizard: **form → uploading →
+completing → done**.
+
+1. **Form.** Version (placeholder `2026.12.02-1`), **Channel** (text input,
+   default `production` — any channel name, not just the three
+   environments), Platform (`ios` default), Runtime (`hermes` default), then
+   file pickers: the **manifest is required** ("mf-manifest.json"),
+   container and chunk files are optional and can be multiple. Picked files
+   list with kind badges and sizes. The exactly-one rule is validated
+   client-side: "One file must be marked as the manifest."
+2. **Uploading.** The draft is created first (the response carries a
+   presigned PUT per artifact), then each file uploads **straight to object
+   storage** with a per-file progress bar — the bytes never pass through
+   the API.
+3. **Completing.** "Verifying artifacts in storage…" — the server checks
+   every declared artifact landed (a 409 lists anything missing).
+4. **Done.** "Draft uploaded and verified. Publish it when ready." — the
+   releases list refreshes with the draft row.
+
+Any failure returns to the form with an alert. Uploading **never publishes**;
+publishing is the next, deliberate step.
+
+## Publish, promote, rollback — the confirm modals
+
+- **Publish confirm** explains what publishing means: devices on the channel
+  resolve to this version immediately, and the previous target becomes
+  `superseded` (its files stay servable).
+- **Roll back confirm** says the channel re-points to the previously
+  published release — *metadata-only, no objects are deleted*.
+- **Promote modal** offers **only later environments** (staging → beta →
+  production; one target = a plain sentence, several = a select). The
+  warning: "The target environment's current release is superseded; the
+  same artifacts are served without re-upload." Promotion creates a new
+  release row in the target channel sharing the source artifacts, with
+  provenance recorded.
+
+Publish, rollback, and promote all refresh the releases and channels lists
+on success.
+
+## Release detail (`/{org}/apps/{app}/releases/{id}`)
+
+**Details** opens the release's own page:
+
+- **Header** — "Release {`{version}`}", status badge, "{`{app}`} · {`{channel}`}
+  channel", with **Roll back** and **Promote** under the same gating as the
+  table.
+- **Budget warning alert** — when the publish exceeded the app's
+  [size budget](/dashboard/size-budgets): actual vs budget vs previous,
+  headlined "Publish succeeded — this release is larger than the app's
+  guardrail allows."
+- **"Promoted from {`{version}`}"** line when the release has provenance.
+- **Lineage strip** — the full promote chain, oldest first, reconstructed
+  from `promoted_from_release_id`. If an ancestor is missing the strip says
+  so ("Chain truncated…"). Hidden entirely for releases without provenance.
+- **Bundle artifact metadata** — platform, runtime, channel, published time
+  ("Not published" for drafts), the **integrity SHA-256** of the manifest
+  with a copy button, and the bundle size with a within/over-budget pill and
+  a **colored size delta vs the previous release on the channel**.
+- **Associated artifacts** — filename, kind badge, truncated sha, size;
+  "No artifacts recorded for this release." when empty.
+
+A stale or bogus id renders "Release not found" (hint: "it may have been
+deleted") — existence is decided by the list, so you never wait on a 404 to
+see it.
