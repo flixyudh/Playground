@@ -75,6 +75,49 @@ describe('LandingPage', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Commands copied to clipboard' })).toBeInTheDocument());
   });
 
+  it('anchors the Documentation links as native /docs navigations, not router links', () => {
+    renderLanding();
+    // The docs are a separate Docusaurus bundle served under /docs by the Go
+    // server — the dashboard router has no /docs route, so these links must be
+    // full-page native anchors, never intercepted by the client router.
+    const navDocs = screen.getByRole('link', { name: 'Documentation' });
+    expect(navDocs).toHaveAttribute('href', '/docs');
+    expect(navDocs.tagName).toBe('A');
+    const heroDocs = screen.getAllByRole('link', { name: 'Read Documentation' });
+    expect(heroDocs.length).toBeGreaterThanOrEqual(2); // hero button + closing CTA
+    heroDocs.forEach((el) => {
+      expect(el).toHaveAttribute('href', '/docs');
+      expect(el.tagName).toBe('A');
+    });
+    const footerDocs = screen.getByRole('link', { name: 'Docs' });
+    expect(footerDocs).toHaveAttribute('href', '/docs');
+    expect(footerDocs.tagName).toBe('A');
+    // True route links stay on the router <Link>.
+    expect(screen.getByRole('link', { name: 'Console' })).toHaveAttribute('href', '/overview');
+  });
+
+  it('grounds the resolve, SDK, and environments sections in shipped behavior', () => {
+    renderLanding();
+    expect(screen.getByRole('heading', { level: 2, name: 'How a Device Resolves a Bundle' })).toBeInTheDocument();
+    expect(screen.getByText(/GET \/device\/v1\/resolve/)).toBeInTheDocument();
+    ['App', 'Channel', 'Platform', 'Runtime', 'Host version', 'Rollout cohort'].forEach((term) =>
+      expect(screen.getByText(term)).toBeInTheDocument(),
+    );
+    expect(screen.getByText('SHA-256 integrity, verified before load')).toBeInTheDocument();
+    expect(screen.getByText('Last-good fallback, offline-friendly')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Wire a Host in a Few Lines' })).toBeInTheDocument();
+    // Snippet options match packages/ts-sdk/src (flota.ts, repack.ts).
+    expect(screen.getByText(/createFlota\(/)).toBeInTheDocument();
+    expect(screen.getByText(/resolveParams: \{ deviceId: getDeviceId\(\), platform: Platform\.OS \}/)).toBeInTheDocument();
+    expect(screen.getByText(/ScriptManager\.shared\.addResolver\(resolver\)/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Environments, Promote, Rollback' })).toBeInTheDocument();
+    ['Environments hold channels', 'Staged percentage rollouts', 'Promote up the ladder', 'Instant rollback'].forEach((t) =>
+      expect(screen.getByText(t)).toBeInTheDocument(),
+    );
+    // Closing CTA: router link to /register, native anchor to /docs.
+    expect(screen.getAllByRole('link', { name: 'Launch Control Plane' }).length).toBeGreaterThanOrEqual(2);
+  });
+
   it('links to the documentation site', () => {
     renderLanding();
     expect(screen.getAllByRole('link', { name: 'Docs' })[0]).toHaveAttribute('href', '/docs');
