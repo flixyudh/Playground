@@ -2,17 +2,23 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
+  ArrowUpRight,
   BarChart3,
   BookOpen,
   Boxes,
   Check,
+  CloudOff,
   Copy,
   GitBranch,
+  Layers,
   Package,
+  Percent,
   Play,
   Rocket,
+  ShieldCheck,
   Smartphone,
   Terminal,
+  Undo2,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -67,13 +73,18 @@ const ROLLOUT_COMMAND = 'flota channels rollout checkout-mini production --perce
 const CLI_COPY_TEXT = `${PUBLISH_COMMAND}\n${ROLLOUT_COMMAND}`;
 
 // Same-page section anchors use native <a> so the browser scrolls to the
-// section; route links use the router <Link>.
+// section; route links use the router <Link>. The documentation site is a
+// separate Docusaurus bundle served under /docs by the Go server — outside
+// this router, which has no /docs route — so its links are native <a> too.
 const SECTION_ANCHORS = [
   { label: 'Onboarding', href: '#onboarding' },
   { label: 'Capabilities', href: '#capabilities' },
+  { label: 'Resolution', href: '#resolution' },
+  { label: 'SDK', href: '#sdk' },
+  { label: 'Environments', href: '#environments' },
 ];
-const SITE_LINKS = [
-  { label: 'Documentation', to: '/docs' },
+const SITE_LINKS: { label: string; to?: string; href?: string }[] = [
+  { label: 'Documentation', href: '/docs' },
   { label: 'Console', to: '/overview' },
 ];
 
@@ -109,6 +120,67 @@ const STEPS: { icon: LucideIcon; accent: string; step: string; title: string; bo
   },
 ];
 
+// Grounded in docs/reference/resolve-contract.mdx — the query parameters of
+// GET /device/v1/resolve and what each does to the answer.
+const RESOLVE_INPUTS: { term: string; body: string }[] = [
+  { term: 'App', body: 'Authenticated by the per-app device key (X-FloTA-App-Key) — an unknown key or an app that does not match it is a 401.' },
+  { term: 'Channel', body: 'The channel decides: the answer is whatever the channel points at now, so promote, rollout and rollback change resolves server-side.' },
+  { term: 'Platform', body: 'ios or android — a platform or runtime mismatch is refused with 409 and the failed constraint named.' },
+  { term: 'Runtime', body: 'jsc or hermes, matched against the release the channel targets.' },
+  { term: 'Host version', body: 'An optional hostVersion checked against the app’s min_host_version — below it the resolve answers 409 even for in-cohort devices.' },
+  { term: 'Rollout cohort', body: 'A stable deviceId. Cohorts bucket per (device, target release), so membership stays stable at a fixed percentage.' },
+];
+
+// Option names copied from packages/ts-sdk/src — FlotaOptions (flota.ts) and
+// ResolverOptions (repack.ts); the wiring mirrors rn-case-study.mdx.
+const SDK_SNIPPET = `import { createFlota, createScriptResolver } from '@flota/sdk';
+import { ScriptManager } from '@callstack/repack';
+import { Platform } from 'react-native';
+
+export const flota = createFlota({
+  serverUrl: 'https://api.flota.example.com',
+  appKey: FLOTA_DEVICE_KEY, // per-app device key (X-FloTA-App-Key)
+  appSlug: 'seatmap',
+  channel: 'production',
+  verify: true,
+});
+
+// The stable deviceId rides the resolver's resolveParams — the input the
+// server buckets rollout cohorts by.
+const resolver = createScriptResolver(flota.device, {
+  remoteName: 'seatmap',
+  channel: 'production',
+  resolveParams: { deviceId: getDeviceId(), platform: Platform.OS },
+  verify: true,
+});
+
+ScriptManager.shared.addResolver(resolver);`;
+
+// Grounded in docs/dashboard/channels-and-rollouts.mdx, docs/cli.mdx and the
+// resolve-contract page — no invented numbers.
+const LIFECYCLE_CARDS: { icon: LucideIcon; title: string; body: string }[] = [
+  {
+    icon: Layers,
+    title: 'Environments hold channels',
+    body: 'Every app starts with staging, beta and production. Channels live inside an environment, and custom channels join them from the app’s settings.',
+  },
+  {
+    icon: Percent,
+    title: 'Staged percentage rollouts',
+    body: 'A rollout is a channel property, 0–100. The server buckets devices per (device, target release): in-cohort devices get the target, everyone else keeps the previous servable release.',
+  },
+  {
+    icon: ArrowUpRight,
+    title: 'Promote up the ladder',
+    body: 'Promotion moves a release staging → beta → production by creating a new release that shares the same artifacts — no bytes move, the next channel just points at them.',
+  },
+  {
+    icon: Undo2,
+    title: 'Instant rollback',
+    body: 'Rollback is metadata-only: the channel re-points immediately and the next resolve hands every device the previous container. Stored objects are never deleted.',
+  },
+];
+
 const headerLinkClass =
   'rounded-sm px-1 py-0.5 text-label-lg text-ink-2 transition-colors duration-state-change hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 const secondaryButtonClass =
@@ -134,11 +206,17 @@ export function LandingPage() {
                   {label}
                 </a>
               ))}
-              {SITE_LINKS.map(({ label, to }) => (
-                <Link key={label} to={to} className={headerLinkClass}>
-                  {label}
-                </Link>
-              ))}
+              {SITE_LINKS.map(({ label, to }) =>
+                to ? (
+                  <Link key={label} to={to} className={headerLinkClass}>
+                    {label}
+                  </Link>
+                ) : (
+                  <a key={label} href="/docs" className={headerLinkClass}>
+                    {label}
+                  </a>
+                ),
+              )}
             </nav>
           </div>
           <div className="flex items-center gap-2">
@@ -180,10 +258,10 @@ export function LandingPage() {
                     <Play className="h-5 w-5" aria-hidden="true" />
                     Launch Control Plane
                   </Link>
-                  <Link to="/docs" className={secondaryButtonClass}>
+                  <a href="/docs" className={secondaryButtonClass}>
                     <BookOpen className="h-5 w-5" aria-hidden="true" />
                     Read Documentation
-                  </Link>
+                  </a>
                 </div>
                 <div className="grid grid-cols-3 gap-4 border-t border-edge pt-4">
                   {HERO_CLAIMS.map(({ value, label }) => (
@@ -243,6 +321,114 @@ export function LandingPage() {
             ))}
           </div>
         </section>
+
+        <section id="resolution" className="border-b border-edge bg-surface">
+          <div className="mx-auto flex max-w-[1440px] flex-col gap-6 scroll-mt-16 px-6 py-10">
+            <div className="flex max-w-2xl flex-col gap-1">
+              <h2 className="text-headline-lg text-ink">How a Device Resolves a Bundle</h2>
+              <p className="text-body-md text-ink-2">
+                Every device learns what to run through one endpoint: <span className="font-mono text-mono-sm text-ink">GET /device/v1/resolve</span>.
+                These are the inputs it sends and what each does to the answer.
+              </p>
+            </div>
+            <dl className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-3">
+              {RESOLVE_INPUTS.map(({ term, body }) => (
+                <div key={term} className="flex flex-col gap-1 rounded-md border border-edge bg-page p-6">
+                  <dt className="text-title-lg text-ink">{term}</dt>
+                  <dd className="text-body-sm text-ink-2">{body}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2">
+              <article className="flex items-start gap-4 rounded-md border border-edge bg-page p-6">
+                <ShieldCheck className="h-6 w-6 shrink-0 text-accent" aria-hidden="true" />
+                <div className="flex flex-col gap-1">
+                  <h3 className="text-title-lg text-ink">SHA-256 integrity, verified before load</h3>
+                  <p className="text-body-md text-ink-2">
+                    The resolve response carries an <span className="font-mono text-mono-sm text-ink">integrity.sha256</span> digest; the SDK
+                    verifies the fetched bytes against it before handing them to Re.Pack, so a tampered or truncated download fails loudly
+                    instead of loading.
+                  </p>
+                </div>
+              </article>
+              <article className="flex items-start gap-4 rounded-md border border-edge bg-page p-6">
+                <CloudOff className="h-6 w-6 shrink-0 text-secondary" aria-hidden="true" />
+                <div className="flex flex-col gap-1">
+                  <h3 className="text-title-lg text-ink">Last-good fallback, offline-friendly</h3>
+                  <p className="text-body-md text-ink-2">
+                    Only network failures fall back to the persisted last-good resolve — server verdicts (401, 404, 409) always propagate. The
+                    cache serves offline however old it is, so a subway-bound host still loads.
+                  </p>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section id="sdk" className="border-b border-edge">
+          <div className="mx-auto grid max-w-[1440px] grid-cols-1 items-center gap-8 scroll-mt-16 px-6 py-10 lg:grid-cols-12">
+            <div className="flex flex-col gap-4 lg:col-span-5">
+              <h2 className="text-headline-lg text-ink">Wire a Host in a Few Lines</h2>
+              <p className="text-body-md text-ink-2">
+                <span className="font-mono text-mono-sm text-ink">createFlota</span> wires the device client, a batching analytics reporter and
+                automatic lifecycle events. Its prebuilt <span className="font-mono text-mono-sm text-ink">flota.scriptResolver</span> answers
+                every Re.Pack script request; building the resolver with{' '}
+                <span className="font-mono text-mono-sm text-ink">createScriptResolver</span> lets you pass a stable{' '}
+                <span className="font-mono text-mono-sm text-ink">deviceId</span> through <span className="font-mono text-mono-sm text-ink">resolveParams</span> —
+                the input the server buckets rollout cohorts by — and <span className="font-mono text-mono-sm text-ink">verify: true</span> hashes
+                each container against the resolve response before it loads.
+              </p>
+            </div>
+            <div className="lg:col-span-7">
+              <pre className="overflow-x-auto rounded-md border border-edge bg-surface-2 p-6 font-mono text-mono-sm text-ink">
+                <code>{SDK_SNIPPET}</code>
+              </pre>
+            </div>
+          </div>
+        </section>
+
+        <section id="environments" className="border-b border-edge bg-surface">
+          <div className="mx-auto flex max-w-[1440px] flex-col gap-6 scroll-mt-16 px-6 py-10">
+            <div className="flex max-w-2xl flex-col gap-1">
+              <h2 className="text-headline-lg text-ink">Environments, Promote, Rollback</h2>
+              <p className="text-body-md text-ink-2">
+                The release ladder is the product: stage a rollout, promote when the numbers look good, and pull it back in one step if they
+                don't.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2">
+              {LIFECYCLE_CARDS.map(({ icon: Icon, title, body }, i) => (
+                <article key={title} className="flex h-full items-start gap-4 rounded-md border border-edge bg-page p-6">
+                  <Icon className={`h-6 w-6 shrink-0 ${i % 2 === 0 ? 'text-accent' : 'text-secondary'}`} aria-hidden="true" />
+                  <div className="flex flex-col gap-1">
+                    <h3 className="text-title-lg text-ink">{title}</h3>
+                    <p className="text-body-md text-ink-2">{body}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="bg-surface-2">
+          <div className="mx-auto flex max-w-[1440px] flex-col items-center gap-4 px-6 py-12 text-center">
+            <h2 className="text-headline-lg text-ink">Run the Control Plane Yourself</h2>
+            <p className="max-w-2xl text-body-md text-pretty text-ink-2">
+              Launch the control plane, register your Host and Mini Apps, and point a resolver at it — the full workflow, from first publish to
+              staged rollout, is in the documentation.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Link to="/register" className={primaryButtonClass}>
+                <Rocket className="h-5 w-5" aria-hidden="true" />
+                Launch Control Plane
+              </Link>
+              <a href="/docs" className={secondaryButtonClass}>
+                <BookOpen className="h-5 w-5" aria-hidden="true" />
+                Read Documentation
+              </a>
+            </div>
+          </div>
+        </section>
       </main>
 
       <footer className="border-t border-edge bg-surface">
@@ -252,9 +438,9 @@ export function LandingPage() {
             <Link to="/overview" className={`${headerLinkClass} px-0`}>
               Dashboard
             </Link>
-            <Link to="/docs" className={`${headerLinkClass} px-0`}>
+            <a href="/docs" className={`${headerLinkClass} px-0`}>
               Docs
-            </Link>
+            </a>
             <Link to="/register" className={`${headerLinkClass} px-0`}>
               Get Started
             </Link>
