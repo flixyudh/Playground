@@ -55,14 +55,14 @@ const features = [
     href: '/reference/resolve-contract',
   },
   {
-    title: 'Configuration',
+    title: 'Module Federation',
     body: (
       <>
-        Every <code>FLOTA_*</code> environment variable, its default, and the
-        two boot checks production enforces.
+        Complete Rspack configs for a host and its mini apps, and the
+        runtime wiring that lets FLOTA decide which build each device loads.
       </>
     ),
-    href: '/reference/configuration',
+    href: '/module-federation',
   },
 ];
 
@@ -89,8 +89,8 @@ export default function Home(): ReactNode {
             <Link className="button button--secondary button--lg margin-right--sm" to="/dashboard">
               Using the dashboard
             </Link>
-            <Link className="button button--secondary button--outline button--lg" to="/run-it">
-              Run it in one command
+            <Link className="button button--secondary button--outline button--lg" to="/module-federation">
+              Set up Module Federation
             </Link>
           </div>
         </div>
@@ -103,22 +103,6 @@ export default function Home(): ReactNode {
                 <Feature key={f.title} {...f} />
               ))}
             </div>
-          </div>
-        </section>
-        <section className="margin-bottom--xl">
-          <div className="container">
-            <h2>Get a stack running</h2>
-            <p>
-              Docker Compose brings up the API, the dashboard, Postgres, and
-              RustFS together at one URL — no configuration required:
-            </p>
-            <div>
-              <code>docker compose up -d</code>
-            </div>
-            <p>
-              <Link to="/run-it">Run it</Link> has every step, from seed data
-              to the log-transport email links.
-            </p>
           </div>
         </section>
       </main>

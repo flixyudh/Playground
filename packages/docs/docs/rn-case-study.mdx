@@ -16,7 +16,9 @@ This page walks one release — **seatmap 2.4.0 for iOS** — through all three
 FLOTA surfaces: the CLI that publishes it, the dashboard that stages its
 rollout, and the SDK inside the host that resolves and loads it. Every
 command, route, and export below is real; see the [CLI](/cli) and
-[SDK](/ts-sdk) references for the full surface.
+[SDK](/ts-sdk) references for the full surface, and the
+[Module Federation guide](/module-federation) for the complete Rspack host
+and mini-app configs.
 
 ## The host project
 
@@ -45,9 +47,10 @@ its monorepo workspace. `react-native-mmkv` backs the SDK's persistent
 resolve cache — a tiny adapter bridges its synchronous API to the storage
 interface the SDK expects (the Storage adapter, below).
 
-The webpack side follows the Re.Pack 5 pure-runtime setup: the host's
-`webpack.config.mjs` wires Re.Pack's plugin and `@module-federation/enhanced`'s
-Module Federation plugin, with `seatmap` declared as a remote. The
+The Rspack side follows the Re.Pack 5 pure-runtime setup: the host's
+`rspack.config.mjs` wires Repack's plugin and `ModuleFederationPluginV2`,
+with `seatmap` declared as a remote (the complete host and mini-app configs
+are in the [Module Federation guide](/module-federation)). The
 FLOTA-specific part is entirely in the runtime — a `ScriptManager` resolver
 that answers "which build of `seatmap`?" (see [the host wiring](#the-host-wiring)).
 
@@ -106,7 +109,9 @@ and the [device resolve contract](/reference/resolve-contract).
 
 ## The host wiring
 
-In the React Native host, FLOTA is a handful of lines at startup. Farline
+In the React Native host, FLOTA is a handful of lines at startup. The
+build-level Rspack configuration this wiring assumes lives in the
+[Module Federation guide](/module-federation#host-build-config). Farline
 uses the SDK's `createFlota` runtime plus a manually-built script resolver —
 the one part done by hand because the app passes a stable `deviceId`, which
 is what the server uses to bucket rollout cohorts. All exports below are

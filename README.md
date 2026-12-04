@@ -50,26 +50,9 @@ A full walk-through — publishing a release from the CLI, staging its rollout o
 
 ## Documentation
 
-Everything lives in the docs site: running the stack locally ([Run it](packages/docs/docs/run-it.mdx)), the dashboard tour, the CLI and SDK references, and the REST API and device resolve contract. [deploy/README.md](deploy/README.md) covers production deployment; [Self-hosting behind Caddy](packages/docs/docs/self-hosting-caddy.mdx) covers the TLS proxy.
-
-Build the docs site locally; `serve` serves the built output, `dev` gives live reload:
-
-```sh
-pnpm --filter docs build
-pnpm --filter docs serve   # or: pnpm --filter docs dev
-```
-
-## Developing FLOTA itself
-
-This repository is a pnpm workspace with a Go API (`server/`), the dashboard (`packages/dashboard`), the SDK (`packages/ts-sdk`), and the CLI (`packages/cli`). Docker Compose brings up the full local stack:
-
-```sh
-docker compose up -d
-pnpm seed
-```
-
-Then open http://localhost:8080 and log in with the seeded demo user (`demo@flota.local` / `flota-demo-2026`). The [Run it](packages/docs/docs/run-it.mdx) page walks through it step by step. One command checks everything — JS packages, then Go build, vet, tests, and Swagger regeneration:
-
-```sh
-pnpm check
-```
+Everything lives in the docs site: the dashboard tour, the [CLI](packages/docs/docs/cli.mdx)
+and [SDK](packages/docs/docs/ts-sdk.mdx) references, the [REST API](packages/docs/docs/reference/rest-api.mdx)
+and [device resolve contract](packages/docs/docs/reference/resolve-contract.mdx),
+and the [Module Federation guide](packages/docs/docs/module-federation.mdx)
+with the complete Rspack configs for a host and its mini apps. A full
+end-to-end walk-through is the [React Native integration case study](packages/docs/docs/rn-case-study.mdx).

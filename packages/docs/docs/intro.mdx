@@ -47,10 +47,3 @@ One architecture idea recurs on every surface: devices ask one endpoint,
 [`/device/v1/resolve`](/reference/resolve-contract), which release to run — answered with a
 presigned manifest `entry`, a SHA-256 integrity hash, and a cache policy. Publish, promote,
 rollback, and staged rollouts all re-point channels server-side; devices just resolve.
-
-## Run it
-
-To run the whole stack locally — API, dashboard, Postgres, and RustFS at one URL — see
-[Run it](/run-it). It seeds a demo org, a user, and one staging release — the seed output
-prints the sign-in credentials. Self-hosting behind Caddy is documented separately:
-[Self-hosting behind Caddy](/self-hosting-caddy).

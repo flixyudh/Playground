@@ -111,7 +111,6 @@ const config: Config = {
           title: 'Overview',
           items: [
             { label: 'What is FLOTA?', to: '/intro' },
-            { label: 'Run it', to: '/run-it' },
           ],
         },
         {
@@ -120,6 +119,7 @@ const config: Config = {
             { label: 'Dashboard', to: '/dashboard' },
             { label: 'CLI', to: '/cli' },
             { label: 'SDK', to: '/ts-sdk' },
+            { label: 'Module Federation', to: '/module-federation' },
           ],
         },
         {
@@ -127,7 +127,6 @@ const config: Config = {
           items: [
             { label: 'REST API', to: '/reference/rest-api' },
             { label: 'Resolve contract', to: '/reference/resolve-contract' },
-            { label: 'Configuration', to: '/reference/configuration' },
           ],
         },
       ],

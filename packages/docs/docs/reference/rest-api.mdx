@@ -8,9 +8,8 @@ import MethodPill from '@site/src/components/MethodPill';
 
 The server exposes a versioned REST API under `/api/v1` (management) and
 `/device/v1` (device surface). The generated OpenAPI document is served live
-by the server — but **Swagger UI is off unless you start the server with
-`FLOTA_ENABLE_SWAGGER=true`**; without it, `/swagger/index.html` is a 404.
-Regenerate the spec after handler changes with `pnpm go:swag`.
+by the server, and the generated spec can be regenerated after handler
+changes with `pnpm go:swag`.
 
 ## Authentication
 
@@ -37,8 +36,7 @@ Two auth models — every route states which one it uses:
 - **Errors** are always `{"error": "<message>"}`. Internal failures return
   500 `{"error":"internal error"}` without leaking details; **object-storage
   failures surface as 502** with the underlying error text.
-- **Rate limits** (both configurable, see
-  [Configuration](/reference/configuration)): auth routes are limited per IP
+- **Rate limits** (both configurable): auth routes are limited per IP
   (default 30/min), device routes per app key (default 120/min). Exceeding
   them returns **429** `{"error":"rate limit exceeded","retry_after":<secs>}`
   with a `Retry-After` header.
@@ -221,15 +219,8 @@ Entity types (`Release`, `App`, `Channel`, `APIToken`, `Invitation`, …) are
 documented field-by-field in the [TS SDK](/ts-sdk#wire-types) — the SDK's
 types are generated from the same shapes.
 
-## Serving the docs & Swagger
+## Addressing
 
-- `GET /swagger/*` mounts only when the server runs with
-  `FLOTA_ENABLE_SWAGGER=true` (`config.go`, `router.go`). The compose stack
-  sets exactly that, so `/swagger` is live on a plain `docker compose up` —
-  a host boot without the variable 404s it.
-- These docs themselves are served by the server when `FLOTA_DOCS_DIR`
-  points at a Docusaurus build (see
-  [Configuration](/reference/configuration)).
 - The generated OpenAPI spec mixes top-level (`/api/v1/releases/:id/...`)
   and nested (`/orgs/:slug/apps/:app/releases/:id/promote`) addressing
   without distinction — both are real routes; this page states the address
@@ -238,6 +229,5 @@ types are generated from the same shapes.
 ## See also
 
 - [Resolve contract](/reference/resolve-contract)
-- [Configuration](/reference/configuration)
 - The CLI and SDK references map 1:1 onto these endpoints:
   [CLI](/cli) · [TS SDK](/ts-sdk)
