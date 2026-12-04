@@ -1,6 +1,5 @@
 ---
 title: What is FLOTA?
-sidebar_position: 1
 ---
 
 # What is FLOTA?
@@ -22,7 +21,7 @@ FLOTA answers those questions. It is the layer between your release tooling and 
 | **Organization** | A tenant. Every app, member, and API token belongs to one org, addressed by its `slug` (e.g. `demo-org`). |
 | **App** | A Re.Pack host or mini-app inside an org, addressed by its `slug`. An app has a `kind` (`host` or `mini`), a bundle identifier, and an optional size budget. |
 | **Release** | A versioned, immutable set of artifacts (a federation manifest plus container bundles) published to a channel. The lifecycle is `draft → published`, with `superseded` and `rolled_back` as later states (drafts can be deleted outright). |
-| **Channel** | A named pointer to the servable release for an app — `staging`, `beta`, and `production` exist by default, and custom channels (e.g. `canary`) can be created (via the dashboard or REST API — publishing and rollback are what move the pointer). |
+| **Channel** | A named pointer to the servable release for an app — `staging`, `beta`, and `production` exist by default, and custom channels (e.g. `canary`) can be created (via the dashboard or REST API). |
 | **Environment** | The promotion ladder for releases: `staging → beta → production`, forward-only. |
 | **Device key** | A per-app key that authenticates device-surface calls (`X-FloTA-App-Key` header). Shown exactly once when minted. |
 | **API token** | An org-scoped bearer token for server-side automation and the CLI in CI. Also shown exactly once. |
@@ -52,6 +51,6 @@ rollback, and staged rollouts all re-point channels server-side; devices just re
 ## Run it
 
 To run the whole stack locally — API, dashboard, Postgres, and RustFS at one URL — see
-[Run it](/run-it). It seeds a demo org, user, and one staging release you can
-sign in with. Self-hosting behind Caddy is documented separately:
+[Run it](/run-it). It seeds a demo org, a user, and one staging release — the seed output
+prints the sign-in credentials. Self-hosting behind Caddy is documented separately:
 [Self-hosting behind Caddy](/self-hosting-caddy).

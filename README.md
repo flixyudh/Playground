@@ -46,17 +46,17 @@ const flota = createFlota({
 ScriptManager.shared.addResolver(flota.scriptResolver);
 ```
 
-A full walk-through — publishing a release from the CLI, staging its rollout on the dashboard, and loading the bundle in a React Native CLI app — is the [React Native integration case study](https://github.com/flixyudh/Playground/blob/master/packages/docs/docs/rn-case-study.mdx).
+A full walk-through — publishing a release from the CLI, staging its rollout on the dashboard, and loading the bundle in a React Native CLI app — is the [React Native integration case study](packages/docs/docs/rn-case-study.mdx).
 
 ## Documentation
 
-Everything lives in the docs site: running the stack locally ([Run it](packages/docs/docs/run-it.mdx)), the dashboard tour, the CLI and SDK reference, the REST API and device resolve contract, and self-hosting behind Caddy ([Self-hosting](deploy/README.md) covers the production deployment; [packages/docs](packages/docs/docs/self-hosting-caddy.mdx) the TLS proxy).
+Everything lives in the docs site: running the stack locally ([Run it](packages/docs/docs/run-it.mdx)), the dashboard tour, the CLI and SDK references, and the REST API and device resolve contract. [deploy/README.md](deploy/README.md) covers production deployment; [Self-hosting behind Caddy](packages/docs/docs/self-hosting-caddy.mdx) covers the TLS proxy.
 
-Build and preview the docs locally:
+Build the docs site locally; `serve` serves the built output, `dev` gives live reload:
 
 ```sh
 pnpm --filter docs build
-pnpm --filter docs serve
+pnpm --filter docs serve   # or: pnpm --filter docs dev
 ```
 
 ## Developing FLOTA itself

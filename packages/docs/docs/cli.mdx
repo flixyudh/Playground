@@ -1,6 +1,5 @@
 ---
 title: The flota CLI
-sidebar_position: 13
 ---
 
 # The `flota` CLI
@@ -173,8 +172,7 @@ The files come from a [Re.Pack](https://re-pack.com) build — the two
 required artifact kinds are the federation manifest (`mf-manifest.json`)
 and the container bundle.
 
-- The **app argument is required** — interactive app picking is not part of
-  this release.
+- The **app argument is required** — the command never prompts for an app.
 - Non-interactive mode requires **all four** of `--release-version`,
   `--platform` (`ios|android`), `--runtime` (`hermes|jsc`), and `--files`
   together; otherwise the command falls back to interactive prompts.
@@ -217,13 +215,14 @@ that is already terminal exits `0` on the first poll.
 ### 4. Inspect and compare
 
 ```sh
-flota releases list my-host               # newest first — by creation time, so a
-                                          # promoted copy appears at its creation
-                                          # time, not its promotion time
-flota releases list my-host --env beta    # client-side filter — ANY channel name, custom included
+flota releases list my-host               # newest first
+flota releases list my-host --env beta    # client-side filter — any channel name, custom included
 flota releases show <id>                  # release + artifact table (file, kind, size, sha256)
 flota releases diff <idA> <idB>           # computed client-side from two fetches
 ```
+
+The list is newest first **by creation time**, so a promoted copy appears at
+its creation time, not its promotion time.
 
 `releases diff` compares artifacts by filename and reports `added`,
 `removed`, `changed` (sha256 differs, with a byte delta), and `unchanged` —

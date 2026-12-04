@@ -1,6 +1,5 @@
 ---
 title: Self-hosting behind Caddy
-sidebar_position: 19
 ---
 
 # Self-hosting behind Caddy
@@ -15,12 +14,12 @@ bundle bytes) are the only stateful dependencies.
 ## The shape
 
 ```
-                    ┌─────────────────────────────────── VM ───────────────────────────────────┐
- internet ── 443 ──▶  Caddy (auto-TLS, reverse proxy)                                                         
-                    │   ├── :8080  flota     (Go API + static dashboard, one image)           │
-                    │   ├── :5432  postgres  (platform data, volume: pgdata)                  │
-                    │   └── :9000  rustfs    (S3 API for bundle bytes, volume: rustfsdata)    │
-                    └─────────────────────────────────────────────────────────────────────────┘
+                ┌──────────────────────────────── VM ────────────────────────────────┐
+internet ──443──▶  Caddy (auto-TLS, reverse proxy)                                   │
+                │   ├── :8080  flota     (Go API + static dashboard, one image)      │
+                │   ├── :5432  postgres  (platform data, volume: pgdata)             │
+                │   └── :9000 rustfs    (S3 API for bundle bytes, volume: rustfsdata)│
+                └────────────────────────────────────────────────────────────────────┘
 ```
 
 - **Everything behind one hostname.** Caddy terminates TLS and proxies to the

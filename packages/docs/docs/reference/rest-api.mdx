@@ -1,6 +1,5 @@
 ---
 title: REST API
-sidebar_position: 15
 ---
 
 import MethodPill from '@site/src/components/MethodPill';
@@ -27,10 +26,10 @@ Two auth models — every route states which one it uses:
 - Every management route is namespaced under `/orgs/:slug/...` and checked
   for membership in middleware; probing another org's resources returns 404,
   never 403-on-existence.
-- Roles (`owner`/`admin`/`member`) gate nothing day-to-day — every capability
-  permission is granted to every role; membership is the boundary. The one
-  enforced distinction is the owner tier: owners cannot be demoted or removed
-  by non-owners, and only owners can grant `owner` (403 otherwise — see
+- Roles (`owner`/`admin`/`member`) add no day-to-day restrictions — every
+  capability permission is granted to every role; membership is the boundary.
+  The one enforced distinction is the owner tier: owners cannot be demoted or
+  removed by non-owners, and only owners can grant `owner` (403 otherwise — see
   [Members & invitations](#members--invitations)).
 
 ## Conventions
@@ -167,8 +166,8 @@ page.
 
 ## Release lifecycle semantics
 
-The 409 conditions above dominate day-to-day API use; they all come from one
-state machine:
+The 409s above are what integrations hit most in practice; they all come from
+one state machine:
 
 - **draft → published.** Create the draft (presigned PUTs minted), upload
   the bytes, `complete-upload` (server HEAD-checks storage), `publish`

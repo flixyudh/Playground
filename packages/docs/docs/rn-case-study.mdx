@@ -1,5 +1,6 @@
 ---
 title: Case study — a React Native CLI app on FLOTA
+sidebar_position: 5
 ---
 
 # Case study — a React Native CLI app on FLOTA
@@ -42,7 +43,7 @@ Federation runtime as the only build-level dependencies:
 Not shown in the excerpt: `@flota/sdk` itself, which Farline consumes from
 its monorepo workspace. `react-native-mmkv` backs the SDK's persistent
 resolve cache — a tiny adapter bridges its synchronous API to the storage
-interface the SDK expects (below).
+interface the SDK expects (the Storage adapter, below).
 
 The webpack side follows the Re.Pack 5 pure-runtime setup: the host's
 `webpack.config.mjs` wires Re.Pack's plugin and `@module-federation/enhanced`'s
@@ -61,7 +62,7 @@ staging → beta → production ladder:
 flota app register "Seat Map" --kind mini --slug seatmap \
   --bundle-id com.farline.seatmap
 
-# the device key authenticates resolve calls from the host (shown once)
+# the device key authenticates resolve calls from the host (flota app device-key seatmap)
 flota app device-key seatmap
 
 # build artifacts in hand, upload + publish in one command
@@ -125,7 +126,7 @@ export const flotaStorage = {
   getItem: async (key: string): Promise<string | null> =>
     kv.getString(key) ?? null,
   setItem: async (key: string, value: string): Promise<void> => {
-    kv.set(value, key);
+    kv.set(value, key); // MMKV: set(value, key) — argument order is not a bug
   },
 };
 ```

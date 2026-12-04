@@ -1,6 +1,5 @@
 ---
 title: The @flota/sdk guide
-sidebar_position: 14
 ---
 
 # TypeScript SDK — `@flota/sdk`
@@ -10,8 +9,8 @@ client for FLOTA. It is **ESM-only with zero runtime dependencies**; the
 single optional peer dependency is `@callstack/repack >= 3`, used only by
 the Re.Pack resolver adapter (never imported at runtime). Requires Node ≥ 18.
 
-The public surface is four conceptual layers plus the HTTP plumbing they
-share:
+The public surface is four conceptual layers plus the Re.Pack resolver and
+the wire types they share:
 
 1. **[Control plane](#flotaclient--the-control-plane-surface)** — `FlotaClient`: every management
    endpoint.
@@ -26,10 +25,9 @@ share:
 
 ## Install & init
 
+`@flota/sdk` is not on npm — install it from the monorepo: run `pnpm install` at the repo root (this builds `packages/ts-sdk`), then link it into your app with `pnpm link --global packages/ts-sdk` from the checkout and `pnpm link @flota/sdk` in the app.
+
 ```sh
-# Not on npm yet — install from the monorepo:
-# `pnpm install` at the repo root builds packages/ts-sdk, or link it in:
-# from the repo checkout: pnpm link --global packages/ts-sdk (then `pnpm link @flota/sdk` in your app)
 pnpm add @callstack/repack   # optional peer, >= 3 — only needed for the Re.Pack resolver below
 ```
 
