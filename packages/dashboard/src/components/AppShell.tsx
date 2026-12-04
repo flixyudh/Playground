@@ -43,7 +43,9 @@ export function buildBreadcrumbs(pathname: string, orgs: Organization[], apps: A
   // Dashboard index lives at /overview (static route, beats /:org).
   if (segments[0] === undefined) return [{ label: 'Dashboard' }];
   if (segments[0] === 'overview') return [{ label: 'Dashboard' }];
-  if (segments[0] === 'settings') return [{ label: 'Account settings' }];
+  // Same route the sidebar nav labels "Settings" — one route, one name
+  // (Replay mx7c14ui).
+  if (segments[0] === 'settings') return [{ label: 'Settings' }];
 
   const orgSlug = segments[0];
   const org = orgs.find((o) => o.slug === orgSlug);
@@ -134,7 +136,10 @@ function SidebarBody({ globalNav, orgNav, orgs, apps, orgSlug, email, collapsed,
             </NavLink>
             <div className={`flex flex-col ${collapsed ? 'sr-only' : ''}`}>
               <span className="text-sm font-semibold tracking-tight text-ink">FLOTA</span>
-              {activeOrg !== undefined ? <span className="text-label-sm text-ink-2">{activeOrg.name}</span> : null}
+              {/* Always rendered with reserved height: the org name arrives
+                  asynchronously with the orgs query, and its late appearance
+                  shifted everything below (Replay mx7bx0lr). */}
+              <span className="min-h-[14px] text-label-sm text-ink-2">{activeOrg?.name ?? ''}</span>
             </div>
           </div>
           <button
@@ -211,6 +216,16 @@ function SidebarBody({ globalNav, orgNav, orgs, apps, orgSlug, email, collapsed,
   );
 }
 
+// Pure: segment 1 is an org slug only when it isn't one of the static
+// top-level routes. At /settings the segment is the literal string
+// "settings" — treating it as a slug made the shell's apps query fire
+// GET /api/v1/orgs/settings/apps (Replay mx7c9gdu). Exported for tests.
+const STATIC_TOP_LEVEL_SEGMENTS = new Set(['overview', 'settings']);
+export function orgSlugFromPath(pathname: string): string {
+  const first = pathname.split('/')[1] ?? '';
+  return STATIC_TOP_LEVEL_SEGMENTS.has(first) ? '' : first;
+}
+
 // Persistent authenticated shell: collapsible sidebar + navbar with
 // breadcrumbs, page title, search shell, user menu and 3-way theme toggle.
 // Mounted once above every authenticated route, so navigation never
@@ -225,7 +240,7 @@ export function AppShell() {
   const [searchQuery, setSearchQuery] = useState('');
   const reducedMotion = usePrefersReducedMotion();
 
-  const routeOrg = location.pathname.split('/')[1] ?? '';
+  const routeOrg = orgSlugFromPath(location.pathname);
   const orgsResult = useQuery({ queryKey: ['orgs'], queryFn: orgService.list });
   const orgs = orgsResult.data ?? [];
   // Prefer the route's org, then the persisted selection, then first membership.
@@ -288,7 +303,10 @@ export function AppShell() {
       <aside
         data-testid="sidebar"
         aria-label="Sidebar"
-        className={`${collapsed ? 'w-16' : 'w-[260px]'} hidden shrink-0 flex-col border-r border-edge bg-surface transition-[width] duration-200 ease-in-out motion-reduce:transition-none md:flex`}
+        // Sticky: long pages (account settings with its session rows) scroll
+        // under the pinned rail instead of scrolling it away (Replay
+        // mx7c6wno).
+        className={`${collapsed ? 'w-16' : 'w-[260px]'} hidden shrink-0 flex-col border-r border-edge bg-surface transition-[width] duration-200 ease-in-out motion-reduce:transition-none md:sticky md:top-0 md:h-screen md:flex`}
       >
         <SidebarBody {...sidebarProps} collapsed={collapsed} />
       </aside>
@@ -425,7 +443,7 @@ function UserMenu({ email, pending, onLogout }: { email: string; pending: boolea
         <ChevronDown className={`h-4 w-4 transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {open ? (
-        <div data-testid="user-menu-panel" className="absolute right-0 z-50 mt-2 w-56 origin-top-right animate-menu-in rounded-md border border-edge bg-surface p-2 shadow-lg motion-reduce:animate-none">
+        <div data-testid="user-menu-panel" className="absolute right-0 z-20 mt-2 w-56 origin-top-right animate-menu-in rounded-md border border-edge bg-surface p-2 shadow-lg motion-reduce:animate-none">
           <p className="truncate px-2 py-1 text-xs text-ink-3">{email}</p>
           <button
             type="button"

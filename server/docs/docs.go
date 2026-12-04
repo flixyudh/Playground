@@ -1663,12 +1663,6 @@ const docTemplate = `{
                 "ChannelEventRolledBack": "handleRollback moved the pointer",
                 "ChannelEventTargeted": "manual retarget (PATCH channel)"
             },
-            "x-enum-descriptions": [
-                "manual retarget (PATCH channel)",
-                "handlePromote moved the pointer",
-                "handlePublish moved the pointer",
-                "handleRollback moved the pointer"
-            ],
             "x-enum-varnames": [
                 "ChannelEventTargeted",
                 "ChannelEventPromoted",

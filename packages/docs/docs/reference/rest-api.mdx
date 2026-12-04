@@ -121,7 +121,7 @@ it runs as part of `pnpm go:check`, so stale docs fail the workspace check.
 
 | Method | Path | Notes |
 |---|---|---|
-| <MethodPill method="GET" /> | `/resolve?app=&channel=&platform=&runtime=` | the [resolve contract](/docs/reference/resolve-contract) |
+| <MethodPill method="GET" /> | `/resolve?app=&channel=&platform=&runtime=` | the [resolve contract](/reference/resolve-contract) |
 | <MethodPill method="POST" /> | `/events` | analytics ingest `{events: [...]}` — idempotent by client event id |
 | <MethodPill method="GET" /> | `/bundles/*key` | fetch a stored bundle by object key |
 
@@ -130,11 +130,11 @@ it runs as part of `pnpm go:check`, so stale docs fail the workspace check.
 `GET /orgs/:slug/apps/:app/analytics?from=&to=&granularity=` aggregates device
 events per app — counts per release, per platform, per version, with
 time-range and granularity query parameters (both optional). Returns rows of
-`AnalyticsAggRow` (see the [TS SDK](/docs/reference/ts-sdk)).
+`AnalyticsAggRow` (see the [TS SDK](/reference/ts-sdk)).
 
 ## See also
 
-- [Resolve contract](/docs/reference/resolve-contract)
-- [Configuration](/docs/reference/configuration)
+- [Resolve contract](/reference/resolve-contract)
+- [Configuration](/reference/configuration)
 - The CLI and SDK references map 1:1 onto these endpoints:
-  [CLI](/docs/reference/cli) · [TS SDK](/docs/reference/ts-sdk)
+  [CLI](/reference/cli) · [TS SDK](/reference/ts-sdk)

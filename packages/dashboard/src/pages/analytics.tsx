@@ -58,7 +58,8 @@ export function AnalyticsPanel({ org, appSlug, env = 'all' }: { org: string; app
             aria-label="Date range"
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
-            className="w-auto text-ink-2"
+            wrapperClassName="w-auto"
+            className="text-ink-2"
           >
             <option value={1}>Last 24 hours</option>
             <option value={7}>Last 7 days</option>
@@ -68,7 +69,8 @@ export function AnalyticsPanel({ org, appSlug, env = 'all' }: { org: string; app
             aria-label="Group by"
             value={by}
             onChange={(e) => setBy(e.target.value as (typeof GROUP_BY)[number])}
-            className="w-auto text-ink-2"
+            wrapperClassName="w-auto"
+            className="text-ink-2"
           >
             {GROUP_BY.map((g) => (
               <option key={g} value={g}>by {g}</option>

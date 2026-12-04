@@ -135,3 +135,106 @@ func TestDashboardDisabledWhenDirMissing(t *testing.T) {
 		t.Fatalf("GET / with missing dashboard dir: status %d", status)
 	}
 }
+
+// docsFixture builds a minimal Docusaurus build/ output: an index.html home
+// and one nested real path — the shape the /docs mount serves as-is.
+func docsFixture(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "docs", "quickstart"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(rel, body string) {
+		if err := os.WriteFile(filepath.Join(dir, rel), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("index.html", "<!doctype html><html><body>FLOTA docs home</body></html>")
+	write(filepath.Join("docs", "quickstart", "index.html"), "<!doctype html><html><body>Quickstart</body></html>")
+	return dir
+}
+
+// TestDocsServedHomeAndNested: FLOTA_DOCS_DIR serves the site index at /docs
+// and real nested paths as-is.
+func TestDocsServedHomeAndNested(t *testing.T) {
+	dir := docsFixture(t)
+	t.Setenv("FLOTA_DOCS_DIR", dir)
+	srv := httptest.NewServer(New(Deps{}))
+	t.Cleanup(srv.Close)
+	s := &ginTestServer{srv: srv}
+
+	status, body := s.get(t, "/docs")
+	if status != http.StatusOK || !strings.Contains(body, "docs home") {
+		t.Fatalf("GET /docs: status %d body %q", status, body)
+	}
+	status, body = s.get(t, "/docs/docs/quickstart")
+	if status != http.StatusOK || !strings.Contains(body, "Quickstart") {
+		t.Fatalf("nested docs page: status %d body %q", status, body)
+	}
+}
+
+// TestDocsNoSPAFallback: a path that misses in the docs build is a real 404 —
+// Docusaurus emits real paths, there is nothing to fall back to.
+func TestDocsNoSPAFallback(t *testing.T) {
+	dir := docsFixture(t)
+	t.Setenv("FLOTA_DOCS_DIR", dir)
+	srv := httptest.NewServer(New(Deps{}))
+	t.Cleanup(srv.Close)
+	s := &ginTestServer{srv: srv}
+
+	status, body := s.get(t, "/docs/no/such/page")
+	if status != http.StatusNotFound || strings.Contains(body, "docs home") {
+		t.Fatalf("docs miss: status %d body %q", status, body)
+	}
+}
+
+// TestDocsDisabledWhenUnset: without FLOTA_DOCS_DIR the router behaves
+// exactly as on master — /docs is an ordinary miss (the dashboard SPA's
+// not-found handling when that dir is set).
+func TestDocsDisabledWhenUnset(t *testing.T) {
+	docsFixture(t) // shape only; the dir is deliberately not mounted
+	t.Setenv("FLOTA_DOCS_DIR", "")
+	t.Setenv("FLOTA_DASHBOARD_DIR", "")
+	srv := httptest.NewServer(New(Deps{}))
+	t.Cleanup(srv.Close)
+	s := &ginTestServer{srv: srv}
+
+	status, _ := s.get(t, "/docs")
+	if status != http.StatusNotFound {
+		t.Fatalf("GET /docs with docs disabled: status %d", status)
+	}
+}
+
+// TestDocsDisabledWhenDirMissing: a set-but-nonexistent dir must not enable
+// the mount (and must not crash boot).
+func TestDocsDisabledWhenDirMissing(t *testing.T) {
+	t.Setenv("FLOTA_DOCS_DIR", "/nonexistent/flota-docs")
+	srv := httptest.NewServer(New(Deps{}))
+	t.Cleanup(srv.Close)
+	s := &ginTestServer{srv: srv}
+
+	status, _ := s.get(t, "/docs")
+	if status != http.StatusNotFound {
+		t.Fatalf("GET /docs with missing docs dir: status %d", status)
+	}
+}
+
+// TestDocsPrecedenceOverDashboardFallback: with both dirs set, /docs serves
+// the docs mount — the dashboard SPA fallback must not shadow it.
+func TestDocsPrecedenceOverDashboardFallback(t *testing.T) {
+	t.Setenv("FLOTA_DOCS_DIR", docsFixture(t))
+	t.Setenv("FLOTA_DASHBOARD_DIR", staticDashboardFixture(t))
+	srv := httptest.NewServer(New(Deps{}))
+	t.Cleanup(srv.Close)
+	s := &ginTestServer{srv: srv}
+
+	status, body := s.get(t, "/docs")
+	if status != http.StatusOK || !strings.Contains(body, "docs home") {
+		t.Fatalf("GET /docs shadowed by dashboard fallback: status %d body %q", status, body)
+	}
+	// Deep dashboard links still hit the SPA.
+	status, body = s.get(t, "/acme/apps/checkout/devices")
+	if status != http.StatusOK || !strings.Contains(body, "id=root") {
+		t.Fatalf("deep dashboard link: status %d body %q", status, body)
+	}
+}

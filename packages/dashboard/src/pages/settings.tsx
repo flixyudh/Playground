@@ -26,7 +26,9 @@ function SessionsCard() {
     <Card>
       <h3 className="text-base font-semibold text-ink">Sessions</h3>
       <p className="mt-1 text-body-sm text-ink-2">Browsers currently signed in to your account. Revoking one signs it out.</p>
-      <div className="mt-2">
+      {/* Reserved while pending: without it the late list render shifted
+          everything below (Replay mx7cdoca). */}
+      <div className="mt-2 min-h-20">
         {error ? <Alert>{error}</Alert> : null}
         {sessions.isPending ? <Spinner /> : null}
         {sessions.isError ? <Alert>{toApiError(sessions.error).message}</Alert> : null}

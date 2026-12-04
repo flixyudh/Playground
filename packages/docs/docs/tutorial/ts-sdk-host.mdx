@@ -6,7 +6,7 @@ title: Integrate the TS SDK in a Re.Pack host
 
 This page wires a React Native host app to FLOTA with `@flota/sdk` so that
 `ScriptManager` resolves mini-app containers through the FLOTA
-[resolve contract](/docs/reference/resolve-contract), verifies their integrity,
+[resolve contract](/reference/resolve-contract), verifies their integrity,
 and reports lifecycle analytics.
 
 The SDK has **zero runtime dependencies** — its only peer dependency is
@@ -129,7 +129,7 @@ const flota = createFlota({
   `OfflineError`.
 - Resolve responses carry `cache.maxAgeSec`; the server controls freshness
   centrally (default 60s — see `FLOTA_RESOLVE_CACHE_SEC` in
-  [Configuration](/docs/reference/configuration)).
+  [Configuration](/reference/configuration)).
 
 ## Release parameters
 
@@ -151,9 +151,9 @@ const resolver = createScriptResolver(flota.device, {
 
 The server picks the servable release for those parameters and answers 404
 when nothing matches — see the
-[resolve contract](/docs/reference/resolve-contract) for the exact semantics.
+[resolve contract](/reference/resolve-contract) for the exact semantics.
 
 ## See also
 
-- [Publish via the CLI](/docs/tutorial/publish-via-cli) — get a release into the channel first
-- [TS SDK reference](/docs/reference/ts-sdk) — full API surface
+- [Publish via the CLI](/tutorial/publish-via-cli) — get a release into the channel first
+- [TS SDK reference](/reference/ts-sdk) — full API surface

@@ -19,7 +19,7 @@ vi.mock('../api/services/orgs', () => ({
   orgService: { list: vi.fn(), get: vi.fn(), listInvitations: vi.fn() },
 }));
 vi.mock('../api/services/apps', () => ({
-  appService: { list: vi.fn(), listChannels: vi.fn(), listDevices: vi.fn() },
+  appService: { list: vi.fn(), get: vi.fn(), listChannels: vi.fn(), listDevices: vi.fn(), analytics: vi.fn() },
 }));
 vi.mock('../api/services/releases', () => ({
   releaseService: { list: vi.fn() },
@@ -48,6 +48,7 @@ describe('route table', () => {
     vi.mocked(appService.list).mockResolvedValue([]);
     vi.mocked(appService.listChannels).mockResolvedValue([]);
     vi.mocked(appService.listDevices).mockResolvedValue({ devices: [], total: 0, limit: 50, offset: 0 });
+    vi.mocked(appService.analytics).mockResolvedValue([]);
     vi.mocked(releaseService.list).mockResolvedValue([]);
   });
 
@@ -110,5 +111,39 @@ describe('route table', () => {
     renderAt('/acme/overview', [{ org: acme, role: 'member' }]);
     expect(await screen.findByText('Checkout')).toBeInTheDocument();
     expect(screen.queryByText('Get started')).not.toBeInTheDocument();
+  });
+
+  it('navigates every org/app tab URL through the real route table', async () => {
+    const acme = org('acme', 'Acme');
+    vi.mocked(orgService.list).mockResolvedValue([acme]);
+    vi.mocked(appService.get).mockResolvedValue({
+      id: 'a1', created_at: '', updated_at: '', org_id: 'o1', name: 'Checkout', slug: 'checkout', kind: 'host',
+      bundle_id: 'com.acme.checkout', min_host_version: '1.0.0', size_budget_bytes: null,
+    });
+    // The devices-tab 404 (F1) was invisible to tests that rendered tab
+    // panels directly — each of these walks the actual exported routes.
+    const tabs: [string, () => Promise<unknown>][] = [
+      ['/acme/apps/checkout', () => screen.findByText('No releases yet')],
+      ['/acme/apps/checkout/analytics', () => screen.findByText(/reported yet/i)],
+      ['/acme/apps/checkout/devices', () => screen.findByText('No devices seen yet')],
+      ['/acme/apps/checkout/settings', () => screen.findByRole('heading', { name: 'Channels' })],
+    ];
+    for (const [path, assertPanel] of tabs) {
+      const { unmount } = renderAt(path, [{ org: acme, role: 'member' }]);
+      expect(await assertPanel()).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('renders the branded not-found page for unknown URLs, with no redirect', () => {
+    const acme = org('acme', 'Acme');
+    vi.mocked(orgService.list).mockResolvedValue([acme]);
+    // Constructed URL from Replay mx7c9gdu: 'settings' is a reserved top
+    // slug, so it must render not-found in place — never the org app page
+    // for a bogus slug, and never a redirect.
+    renderAt('/settings/apps', [{ org: acme, role: 'member' }]);
+    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(screen.queryByText('No releases yet')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Checkout' })).not.toBeInTheDocument();
   });
 });

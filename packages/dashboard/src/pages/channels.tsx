@@ -6,7 +6,7 @@ import { channelService } from '../api/services/channels';
 import { appService } from '../api/services/apps';
 import { useParamsSlug } from './org';
 import { ENVIRONMENTS, isEnvironment, type Environment } from '../lib/environments';
-import { Alert, Button, EmptyState, Field, FilterChipGroup, Input, Modal, Pill, Spinner } from '../components/ui';
+import { Alert, Button, EmptyState, Field, FilterChipGroup, Input, Modal, Pill, Select, Spinner } from '../components/ui';
 import { toApiError } from '../api/client';
 import type { OrgChannel } from '../api/types';
 
@@ -143,21 +143,26 @@ export function OrgChannelsPage() {
         />
       ) : (
         <section className="overflow-hidden rounded-md border border-edge bg-surface">
-          <table className="w-full text-left" data-testid="org-channels-table">
-            <thead className="border-b border-edge bg-surface-2">
-              <tr>
-                <th scope="col" className="px-6 py-3 text-xs font-medium text-ink-2">Channel</th>
-                <th scope="col" className="px-6 py-3 text-xs font-medium text-ink-2">Environment</th>
-                <th scope="col" className="px-6 py-3 text-xs font-medium text-ink-2">Rollout</th>
-                <th scope="col" className="px-6 py-3 text-xs font-medium text-ink-2">Current Release</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-edge">
-              {rows.map((channel) => (
-                <OrgChannelRow key={channel.id} channel={channel} org={org} />
-              ))}
-            </tbody>
-          </table>
+          {/* Same scrollable inner wrapper as DesignTable (W2): the Rollout
+              column stays reachable at 375px instead of clipping
+              (Replay mx7d2o04). */}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left" data-testid="org-channels-table">
+              <thead className="border-b border-edge bg-surface-2">
+                <tr>
+                  <th scope="col" className="px-6 py-3 text-xs font-medium text-ink-2">Channel</th>
+                  <th scope="col" className="px-6 py-3 text-xs font-medium text-ink-2">Environment</th>
+                  <th scope="col" className="px-6 py-3 text-xs font-medium text-ink-2">Rollout</th>
+                  <th scope="col" className="px-6 py-3 text-xs font-medium text-ink-2">Current Release</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-edge">
+                {rows.map((channel) => (
+                  <OrgChannelRow key={channel.id} channel={channel} org={org} />
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 
@@ -222,13 +227,7 @@ function SelectApp({ appSlug, onPick, apps }: { appSlug: string; onPick: (slug: 
     return <p className="text-sm text-ink-2">Register an app first — channels belong to apps.</p>;
   }
   return (
-    <select
-      data-testid="channel-app-select"
-      aria-label="Owning app"
-      className="w-full rounded-sm border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink focus:border-accent focus:outline-none"
-      value={appSlug}
-      onChange={(e) => onPick(e.target.value)}
-    >
+    <Select data-testid="channel-app-select" aria-label="Owning app" value={appSlug} onChange={(e) => onPick(e.target.value)}>
       <option value="" disabled>
         Choose an app…
       </option>
@@ -237,6 +236,6 @@ function SelectApp({ appSlug, onPick, apps }: { appSlug: string; onPick: (slug: 
           {a.name}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }

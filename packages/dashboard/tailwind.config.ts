@@ -12,7 +12,11 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Figtree', ...defaultTheme.fontFamily.sans],
+        // 'Figtree Fallback' is the metric-override face declared in
+        // styles.css: it keeps fallback-painted lines on Figtree's vertical
+        // metrics so the font-display: swap doesn't reflow text
+        // (Replay mx7cxk3h).
+        sans: ['Figtree', 'Figtree Fallback', ...defaultTheme.fontFamily.sans],
         mono: ['"JetBrains Mono"', ...defaultTheme.fontFamily.mono],
       },
       // Stitch type scale: named sizes carry their own line-height and

@@ -226,7 +226,7 @@ describe('buildBreadcrumbs', () => {
     const orgs = [org('acme', 'Acme')];
     const apps = [app('checkout', 'Checkout')];
     expect(buildBreadcrumbs('/', orgs, apps)).toEqual([{ label: 'Dashboard' }]);
-    expect(buildBreadcrumbs('/settings', orgs, apps)).toEqual([{ label: 'Account settings' }]);
+    expect(buildBreadcrumbs('/settings', orgs, apps)).toEqual([{ label: 'Settings' }]);
     expect(buildBreadcrumbs('/acme/overview', orgs, apps)).toEqual([
       { label: 'Acme', to: '/acme/overview' },
       { label: 'Overview' },

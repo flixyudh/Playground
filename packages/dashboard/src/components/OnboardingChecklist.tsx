@@ -29,7 +29,7 @@ export function buildOnboardingSteps(
       id: 'create-app',
       label: 'Register your first app',
       hint: 'A host or mini app is the unit releases ship to.',
-      to: `/${org}/apps`,
+      to: `/${org}/apps/new`,
       done: apps > 0,
     },
     {
@@ -50,7 +50,7 @@ export function buildOnboardingSteps(
       id: 'resolve-check',
       label: 'Run a resolve check',
       hint: 'Point a device (or the TS SDK) at the resolve endpoint — devices show up here.',
-      to: firstAppSlug ? `/${org}/apps/${firstAppSlug}` : `/${org}/apps`,
+      to: firstAppSlug ? `/${org}/apps/${firstAppSlug}/devices` : `/${org}/apps`,
       done: firstAppDevices > 0,
     },
   ];

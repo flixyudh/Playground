@@ -21,7 +21,7 @@ Once the containers are healthy:
 
 No configuration is required — every `FLOTA_*` environment variable has a
 working local-dev default built in (see
-[Configuration](/docs/reference/configuration)). The `flota` storage bucket is
+[Configuration](/reference/configuration)). The `flota` storage bucket is
 provisioned automatically on boot, and database migrations run automatically
 on first start.
 
@@ -40,7 +40,7 @@ Then log in on the dashboard with:
 - **Password**: `flota-demo-2026`
 
 The seeder drives the public HTTP API only — no database access, no
-dependencies. See [Demo walkthrough](/docs/demo) for a guided tour of what it
+dependencies. See [Demo walkthrough](/demo) for a guided tour of what it
 creates, or read the seeder itself at `scripts/seed.mjs`.
 
 ## First user without the seed
@@ -51,8 +51,8 @@ Prefer to bootstrap your own data?
    characters + name).
 2. **Create an org** — you become its owner.
 3. Register an app and publish a release — the
-   [first steps](/docs/first-steps) page walks through it, and the
-   [CLI tutorial](/docs/tutorial/publish-via-cli) does it entirely from the
+   [first steps](/first-steps) page walks through it, and the
+   [CLI tutorial](/tutorial/publish-via-cli) does it entirely from the
    terminal.
 
 :::note Email verification locally
@@ -76,5 +76,5 @@ docker compose down -v         # stop and wipe Postgres + RustFS data
 
 The Docker quickstart runs everything in containers. If you want hot reload
 (edit Go or dashboard code and see the change without rebuilding the image),
-use [local development](/docs/local-development) mode instead: compose brings
+use [local development](/local-development) mode instead: compose brings
 up only Postgres and RustFS, and you run the API and dashboard directly.

@@ -34,7 +34,7 @@ const client = new FlotaClient({
 ```
 
 Every method maps 1:1 onto a REST endpoint (see the
-[REST API map](/docs/reference/rest-api)); the listing below is the actual
+[REST API map](/reference/rest-api)); the listing below is the actual
 method surface, verbatim from `packages/ts-sdk/src/client.ts`:
 
 | Method | Returns |
@@ -79,7 +79,7 @@ const device = new DeviceClient({
 });
 ```
 
-- `resolve(params)` — the [resolve contract](/docs/reference/resolve-contract);
+- `resolve(params)` — the [resolve contract](/reference/resolve-contract);
   caches per resolve key, falls back to the **last-good cached response** when
   the network fails, and throws `OfflineError` only when no cache exists.
   Server verdicts (401/404/409) always propagate — a cache hit never masks
@@ -146,6 +146,6 @@ else returns `undefined` so the next resolver in the chain handles it
 
 ## See also
 
-- [Integrate the TS SDK in a Re.Pack host](/docs/tutorial/ts-sdk-host) — the end-to-end tutorial
-- [REST API](/docs/reference/rest-api) — the surface these methods wrap
-- [Resolve contract](/docs/reference/resolve-contract) — what the device client speaks
+- [Integrate the TS SDK in a Re.Pack host](/tutorial/ts-sdk-host) — the end-to-end tutorial
+- [REST API](/reference/rest-api) — the surface these methods wrap
+- [Resolve contract](/reference/resolve-contract) — what the device client speaks

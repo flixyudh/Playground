@@ -30,7 +30,7 @@ type AppTab = (typeof APP_TABS)[number]['key'];
 function EnvironmentSwitcher({ value, onChange }: { value: Environment | 'all'; onChange: (env: Environment | 'all') => void }) {
   const options: (Environment | 'all')[] = ['all', ...ENVIRONMENTS];
   return (
-    <div className="flex rounded-md border border-edge-strong bg-surface text-sm" role="tablist" aria-label="Environment">
+    <div className="flex overflow-hidden rounded-md border border-edge-strong bg-surface text-sm" role="tablist" aria-label="Environment">
       {options.map((env) => (
         <button
           key={env}
@@ -38,6 +38,8 @@ function EnvironmentSwitcher({ value, onChange }: { value: Environment | 'all'; 
           role="tab"
           aria-selected={value === env}
           onClick={() => onChange(env)}
+          // overflow-hidden on the container clips the active fill to the
+          // group's rounded corners (Replay mx7cfk9r).
           className={`px-3 py-1 ${value === env ? 'bg-accent text-accent-contrast' : 'text-ink-2 hover:bg-surface-2'}`}
         >
           {env === 'all' ? 'All' : env}
@@ -282,7 +284,7 @@ function PromoteModal({
           <p className="text-sm text-ink-2">
             Promote <span className="font-mono">{release.version}</span> from <strong>{release.release_channel}</strong> to{' '}
             {targets.length === 1 ? <strong>{targets[0]}</strong> : (
-              <Select aria-label="Target environment" value={to} onChange={(e) => setTo(e.target.value)} className="!w-auto">
+              <Select aria-label="Target environment" value={to} onChange={(e) => setTo(e.target.value)} wrapperClassName="w-auto">
                 {targets.map((t) => (
                   <option key={t} value={t}>{t}</option>
                 ))}

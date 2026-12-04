@@ -43,7 +43,9 @@ describe('buildOnboardingSteps', () => {
     const steps = buildOnboardingSteps('acme', 0, null, 0, [], 0);
     expect(steps.map((s) => s.id)).toEqual(['create-app', 'upload-release', 'create-channel', 'resolve-check']);
     expect(steps.every((s) => !s.done)).toBe(true);
-    expect(steps[0]!.to).toBe('/acme/apps');
+    // Each card targets its own flow — the register form for app creation
+    // (Replay mx7d7ayb: all four previously pointed at /apps).
+    expect(steps[0]!.to).toBe('/acme/apps/new');
   });
 
   it('counts only custom channels as the channel step (environment channels are born with the app)', () => {
@@ -95,6 +97,6 @@ describe('OnboardingChecklist', () => {
 
   it('links steps into the actual flows', () => {
     renderChecklist();
-    expect(screen.getByTestId('onboarding-step-create-app')).toHaveAttribute('href', '/acme/apps');
+    expect(screen.getByTestId('onboarding-step-create-app')).toHaveAttribute('href', '/acme/apps/new');
   });
 });
