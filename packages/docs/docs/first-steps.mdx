@@ -8,14 +8,14 @@ title: First org, app, and release
 This walkthrough bootstraps a fresh FLOTA stack into a working
 org → app → published release, using the dashboard and the CLI. (If you used
 `pnpm seed`, the same entities already exist as `demo-org` / `demo-app` — the
-[Demo walkthrough](/docs/demo) tours them.)
+[Demo walkthrough](/demo) tours them.)
 
 Everything below can also be done through the REST API directly — the CLI
-itself is a thin client over it (see [REST API](/docs/reference/rest-api)).
+itself is a thin client over it (see [REST API](/reference/rest-api)).
 
 ## 1. Register and sign in
 
-With the stack running (see [Quickstart](/docs/quickstart)), either register in
+With the stack running (see [Quickstart](/quickstart)), either register in
 the dashboard at http://localhost:8080 or use the CLI:
 
 ```sh
@@ -31,7 +31,7 @@ available directly.
 :::tip Passwordless alternatives
 For scripts and CI, login non-interactively with `--email` + `--password-stdin`,
 or skip login entirely with an API token: `flota login --token <token>` or the
-`FLOTA_TOKEN` environment variable (see [API tokens](/docs/guides/api-tokens)).
+`FLOTA_TOKEN` environment variable (see [API tokens](/guides/api-tokens)).
 :::
 
 ## 2. Create an organization
@@ -61,7 +61,7 @@ flota app register "My Host" \
 
 Registering an app **creates its three default channels automatically**:
 `staging`, `beta`, and `production`. Custom channels can be added later
-(see [Channels and environments](/docs/guides/channels-and-environments)).
+(see [Channels and environments](/guides/channels-and-environments)).
 
 ## 4. Mint the device key
 
@@ -93,20 +93,20 @@ Behind the scenes this creates a draft release, computes each artifact's
 SHA-256, PUTs the bytes to presigned URLs on the object store, completes the
 upload, and publishes to the `staging` channel. The interactive form (no flags)
 works too. Details and the equivalent dashboard flow:
-[Tutorial — publish via CLI](/docs/tutorial/publish-via-cli) and
-[publish via dashboard](/docs/tutorial/publish-via-dashboard).
+[Tutorial — publish via CLI](/tutorial/publish-via-cli) and
+[publish via dashboard](/tutorial/publish-via-dashboard).
 
 ## 6. Verify a device resolve
 
 Confirm the release is servable with any device key (the TS SDK wraps
-this — [TS example](/docs/tutorial/ts-sdk-host)):
+this — [TS example](/tutorial/ts-sdk-host)):
 
 ```sh
 curl -H "X-FloTA-App-Key: $KEY" \
   "http://localhost:8080/device/v1/resolve?app=my-host&channel=staging&platform=ios&runtime=jsc"
 ```
 
-A servable release answers with the [resolve contract](/docs/reference/resolve-contract):
+A servable release answers with the [resolve contract](/reference/resolve-contract):
 a presigned manifest `entry`, the expected `integrity.sha256`, and the cache
 policy. A 404 means nothing servable matched — publish first.
 
@@ -120,4 +120,4 @@ flota releases promote <release-id> my-host --to production
 ```
 
 The complete rollout workflow, including percentage-based staged rollouts:
-[Staged rollouts and promote](/docs/tutorial/staged-rollout-and-promote).
+[Staged rollouts and promote](/tutorial/staged-rollout-and-promote).

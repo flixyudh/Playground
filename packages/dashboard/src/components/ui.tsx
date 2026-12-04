@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
-import { Loader2, X } from 'lucide-react';
+import { ChevronDown, Loader2, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 const btnBase =
@@ -28,11 +28,20 @@ export function Input({ className = '', ...rest }: InputHTMLAttributes<HTMLInput
   );
 }
 
-export function Select({ className = '', children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({ className = '', wrapperClassName, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { wrapperClassName?: string }) {
+  // appearance-none removes the UA-drawn parts (caret, native chrome) that
+  // ignored author styling (Replay mx7crp3n/mx7cfrgw/mx7beanv); the custom
+  // caret is a themed icon that follows the token palette in both themes.
   return (
-    <select className={`w-full rounded-sm border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3 ${className}`} {...rest}>
-      {children}
-    </select>
+    <span className={`relative inline-flex ${wrapperClassName ?? 'w-full'}`}>
+      <select
+        className={`w-full appearance-none rounded-sm border border-edge-strong bg-surface px-3 py-1.5 pr-8 text-sm text-ink focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3 ${className}`}
+        {...rest}
+      >
+        {children}
+      </select>
+      <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2" />
+    </span>
   );
 }
 
@@ -221,21 +230,27 @@ export function Avatar({ initials, tone = 'accent', shape = 'round', className =
 
 // The designs' standard data table: surface card, surface-2 head with
 // text-label-md ink-2 headers, divide-y body rows. Columns ride `children`.
+// The inner wrapper scrolls horizontally — at narrow widths (375px) wide
+// tables stay reachable instead of clipping trailing columns (Replay
+// mx7d498o/mx7d3ggc/mx7d2o04); the outer section keeps overflow-hidden so
+// the rounded border clips the scrolled content.
 export function DesignTable({ headers, children, ariaLabel }: { headers: ReactNode[]; children: ReactNode; ariaLabel?: string }) {
   return (
     <section aria-label={ariaLabel} className="overflow-hidden rounded-md border border-edge bg-surface">
-      <table className="w-full border-collapse text-left">
-        <thead className="border-b border-edge bg-surface-2">
-          <tr>
-            {headers.map((header, i) => (
-              <th key={i} scope="col" className="px-6 py-2 text-label-md text-ink-2">
-                {header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-edge">{children}</tbody>
-      </table>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-left">
+          <thead className="border-b border-edge bg-surface-2">
+            <tr>
+              {headers.map((header, i) => (
+                <th key={i} scope="col" className="px-6 py-2 text-label-md text-ink-2">
+                  {header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-edge">{children}</tbody>
+        </table>
+      </div>
     </section>
   );
 }

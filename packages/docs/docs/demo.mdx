@@ -6,7 +6,7 @@ title: Demo walkthrough
 # Demo walkthrough — the seeded stack
 
 This is a guided tour of a FLOTA stack loaded with demo data. It assumes the
-[Quickstart](/docs/quickstart) ran and the seed executed:
+[Quickstart](/quickstart) ran and the seed executed:
 
 ```sh
 docker compose up -d
@@ -78,7 +78,7 @@ curl -H "X-FloTA-App-Key: <device key>" \
   "http://localhost:8080/device/v1/resolve?app=demo-app&channel=staging&platform=ios&runtime=jsc"
 ```
 
-The response is the [resolve contract](/docs/reference/resolve-contract):
+The response is the [resolve contract](/reference/resolve-contract):
 a presigned `entry` URL for the manifest, the expected `integrity.sha256`,
 and the cache policy. Resolve `channel=production` instead and you get a
 **404 resolve miss** — the seeded release targets staging only. That contrast

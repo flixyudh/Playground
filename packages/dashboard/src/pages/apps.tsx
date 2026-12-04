@@ -54,7 +54,7 @@ export function AppsListPage() {
           }
         />
       ) : (
-        <DesignTable headers={['App name', 'Type', 'Latest version']} ariaLabel="Apps">
+        <DesignTable headers={['App name', 'Type', 'Bundle ID', 'Min host version', 'Latest version']} ariaLabel="Apps">
           {list.map((app, i) => {
             const releases = releaseQueries[i]?.data as Release[] | undefined;
             return (
@@ -67,6 +67,14 @@ export function AppsListPage() {
                 </Td>
                 <Td>
                   <Pill tone={app.kind === 'host' ? 'positive' : 'neutral'}>{app.kind === 'host' ? 'Host app' : 'Mini app'}</Pill>
+                </Td>
+                {/* Bundle identity was registered at app creation but never
+                    surfaced (Replay mx7cjym5). */}
+                <Td className="font-mono text-mono-md text-ink">
+                  {app.bundle_id ? <span data-testid="bundle-id">{app.bundle_id}</span> : <span className="text-ink-3">—</span>}
+                </Td>
+                <Td className="font-mono text-mono-md tabular-nums text-ink">
+                  {app.min_host_version ? <span data-testid="min-host-version">{app.min_host_version}</span> : <span className="text-ink-3">—</span>}
                 </Td>
                 <Td className="font-mono text-mono-md tabular-nums text-ink">
                   {releaseQueries[i]?.isPending ? (

@@ -332,7 +332,7 @@ export function AppSettingsPanel({ org, appSlug }: { org: string; appSlug: strin
             <Field label="Environment">
               <Select
                 aria-label="Filter channels by environment"
-                className="w-auto"
+                wrapperClassName="w-auto"
                 value={envFilter}
                 onChange={(e) => {
                   const next = e.target.value;

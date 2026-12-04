@@ -96,7 +96,7 @@ pnpm seed   # idempotent — a second run reports "already seeded"
 
 Then log in on the dashboard with `demo@flota.local` / `flota-demo-2026`.
 
-**First user without the seed:** open http://localhost:8080, register, and create an org — you become its owner. Email verification is not required to log in locally; verification links are printed to the server log (`docker compose logs flota`).
+**First user without the seed:** open http://localhost:8080, register, and create an org — you become its owner. Email verification is not required to log in locally; verification and password-reset links are printed to the server log (`docker compose logs flota`) — the bundled stack runs the log mailer, not an SMTP provider, so no email client is involved.
 
 Stop with `docker compose down`.
 
@@ -223,7 +223,7 @@ FLOTA targets a single VM running Docker Compose behind [Caddy](https://caddyser
 - **Port already allocated** — the stack binds 5432 (Postgres), 9000/9001 (RustFS), 8080 (API), and — in dev mode — 5173 (dashboard). Stop the conflicting service or edit the port maps in `docker-compose.yml`.
 - **`pnpm seed` says "cannot reach http://localhost:8080"** — the stack is not up yet: `docker compose up -d` and wait for `/healthz` to return 200.
 - **Login fails with the demo credentials** — run `pnpm seed` against the running stack first; it creates `demo@flota.local` / `flota-demo-2026` idempotently.
-- **Verification email never arrives** — no SMTP provider is wired by default; the mailer logs links instead. Check `docker compose logs flota` for the printed link.
+- **Verification or password-reset email never arrives** — no SMTP provider is wired by default; the mailer logs links instead. Check `docker compose logs flota` for the printed link.
 
 ## Notes
 

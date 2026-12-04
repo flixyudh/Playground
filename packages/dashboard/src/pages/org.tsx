@@ -7,7 +7,7 @@ import { appService } from '../api/services/apps';
 import { authService } from '../api/services/auth';
 import { useAuthStore } from '../stores/auth';
 import { formatRelative } from '../lib/format';
-import { Alert, Avatar, avatarTone, Button, Card, DesignTable, EmptyState, Field, Input, Modal, PageHeader, Pill, pillClasses, Spinner, StatTile, Td } from '../components/ui';
+import { Alert, Avatar, avatarTone, Button, Card, DesignTable, EmptyState, Field, Input, Modal, PageHeader, Pill, pillClasses, Select, Spinner, StatTile, Td } from '../components/ui';
 import { OnboardingChecklist } from '../components/OnboardingChecklist';
 import { initialsOf } from '../components/AppShell';
 import { toApiError } from '../api/client';
@@ -333,11 +333,11 @@ function InviteModal({ org, onClose }: { org: string; onClose: () => void }) {
             <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
           <Field label="Role">
-            <select value={role} onChange={(e) => setRole(e.target.value as Role)} className="w-full rounded-sm border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink focus:border-accent focus:outline-none">
+            <Select value={role} onChange={(e) => setRole(e.target.value as Role)} aria-label="Invite role">
               <option value="member">member</option>
               <option value="admin">admin</option>
               <option value="owner">owner</option>
-            </select>
+            </Select>
           </Field>
           <div className="flex justify-end gap-2 border-t border-edge pt-4">
             <Button variant="secondary" onClick={onClose}>Cancel</Button>

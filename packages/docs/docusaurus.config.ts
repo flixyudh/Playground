@@ -11,7 +11,12 @@ const config: Config = {
   favicon: 'img/favicon.ico',
 
   url: 'http://localhost:8080',
-  baseUrl: '/',
+  // Served same-origin under the Go API's /docs mount (FLOTA_DOCS_DIR, F2):
+  // the build emits asset and route URLs rooted at /docs/ so the static
+  // handler can serve the dist as-is. Links in this config and the docs
+  // content are baseUrl-relative (no /docs prefix) — Docusaurus prepends
+  // baseUrl itself.
+  baseUrl: '/docs/',
   trailingSlash: false,
 
   i18n: {
@@ -30,6 +35,11 @@ const config: Config = {
       {
         docs: {
           sidebarPath: './sidebars.ts',
+          // Default is 'docs', which would double the mount (pages at
+          // /docs/docs/... under the /docs baseUrl). '/' keeps doc routes at
+          // /docs/intro etc., matching the Go server's /docs mount and the
+          // landing page's /docs/... links.
+          routeBasePath: '/',
           editUrl: undefined,
         },
         blog: false,
@@ -66,14 +76,14 @@ const config: Config = {
           value: '<span class="flota-version-badge">v0.1.0</span>',
           position: 'left',
         },
-        { to: '/docs/intro', label: 'Docs', position: 'left' },
+        { to: '/intro', label: 'Docs', position: 'left' },
         {
-          to: '/docs/reference/cli',
+          to: '/reference/cli',
           label: 'CLI Reference',
           position: 'left',
         },
         {
-          to: '/docs/reference/rest-api',
+          to: '/reference/rest-api',
           label: 'REST API',
           position: 'left',
         },
@@ -95,24 +105,24 @@ const config: Config = {
         {
           title: 'Getting Started',
           items: [
-            { label: 'What is FLOTA?', to: '/docs/intro' },
-            { label: 'Quickstart', to: '/docs/quickstart' },
-            { label: 'Local development', to: '/docs/local-development' },
+            { label: 'What is FLOTA?', to: '/intro' },
+            { label: 'Quickstart', to: '/quickstart' },
+            { label: 'Local development', to: '/local-development' },
           ],
         },
         {
           title: 'Learn',
           items: [
-            { label: 'Tutorial', to: '/docs/category/tutorial' },
-            { label: 'Demo walkthrough', to: '/docs/demo' },
+            { label: 'Tutorial', to: '/category/tutorial' },
+            { label: 'Demo walkthrough', to: '/demo' },
           ],
         },
         {
           title: 'Reference',
           items: [
-            { label: 'REST API', to: '/docs/reference/rest-api' },
-            { label: 'Resolve contract', to: '/docs/reference/resolve-contract' },
-            { label: 'Configuration', to: '/docs/reference/configuration' },
+            { label: 'REST API', to: '/reference/rest-api' },
+            { label: 'Resolve contract', to: '/reference/resolve-contract' },
+            { label: 'Configuration', to: '/reference/configuration' },
           ],
         },
       ],

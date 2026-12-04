@@ -1,5 +1,13 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../stores/auth';
+import { NotFoundPage } from '../pages/not-found';
+
+// Top-level slugs that are real dashboard routes: an org sharing one can
+// never be reached by URL (the static /overview and /settings outrank
+// /:org), and deep paths like /settings/apps would otherwise match
+// /:org/apps and render an org page for a bogus slug (Replay mx7c9gdu).
+// They render the branded not-found page in place — no redirect.
+const RESERVED_ORG_SLUGS = new Set(['overview', 'settings']);
 
 // Unauthenticated visitors land on /login and return to where they were.
 export function RequireAuth() {
@@ -22,6 +30,9 @@ export function RequireOrg() {
   if (!user) {
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?next=${next}`} replace />;
+  }
+  if (routeOrg && RESERVED_ORG_SLUGS.has(routeOrg)) {
+    return <NotFoundPage />;
   }
   if (routeOrg && !known) {
     return <Navigate to={memberships.length > 0 ? `/${memberships[0]!.org.slug}/overview` : '/overview'} replace />;

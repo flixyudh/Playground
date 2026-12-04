@@ -9,27 +9,44 @@ import { AppDetailPage, ReleaseDetailPage } from './pages/app-detail';
 import { AccountSettingsPage } from './pages/settings';
 import { ForgotPasswordPage, InviteAcceptPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from './pages/auth';
 import { LandingPage } from './pages/landing';
+import { NotFoundPage } from './pages/not-found';
+import { ApiError } from './api/client';
+
+// 4xx responses are deterministic — a 404 retried is a 404 twice (Replay
+// mx7bhbi3). Only server-class failures earn a retry.
+export function retryOnServerError(failureCount: number, error: unknown): boolean {
+  const status = error instanceof ApiError ? error.status : 0;
+  if (status >= 400 && status < 500) return false;
+  return failureCount < 1;
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: 1, staleTime: 30_000, refetchOnWindowFocus: false },
+    // Shared staleTime: a query fetched within 30s is reused on remount, so
+    // invitations/apps/releases/orgs stop refetching on every navigation
+    // (Replay mx7fs88v/mx7eec18/mx7ebnf0/mx7dx1t2).
+    queries: { retry: retryOnServerError, staleTime: 30_000, refetchOnWindowFocus: false },
   },
 });
 
 // Exported for tests (route precedence: static /overview beats /:org).
+// Every top-level entry carries the branded errorElement: unknown URLs and
+// render errors show the design-system not-found page, never React Router's
+// raw default error.
 export const routes: RouteObject[] = [
   // Public marketing landing — outside the shell and the auth guard.
-  { path: '/', element: <LandingPage /> },
-  { path: '/login', element: <LoginPage /> },
-  { path: '/register', element: <RegisterPage /> },
-  { path: '/forgot-password', element: <ForgotPasswordPage /> },
-  { path: '/reset-password', element: <ResetPasswordPage /> },
-  { path: '/verify-email', element: <VerifyEmailPage /> },
-  { path: '/invite', element: <InviteAcceptPage /> },
+  { path: '/', element: <LandingPage />, errorElement: <NotFoundPage /> },
+  { path: '/login', element: <LoginPage />, errorElement: <NotFoundPage /> },
+  { path: '/register', element: <RegisterPage />, errorElement: <NotFoundPage /> },
+  { path: '/forgot-password', element: <ForgotPasswordPage />, errorElement: <NotFoundPage /> },
+  { path: '/reset-password', element: <ResetPasswordPage />, errorElement: <NotFoundPage /> },
+  { path: '/verify-email', element: <VerifyEmailPage />, errorElement: <NotFoundPage /> },
+  { path: '/invite', element: <InviteAcceptPage />, errorElement: <NotFoundPage /> },
   {
     // One persistent shell: navigating between /overview, /settings and the
     // /:org subtree never unmounts it (guards stay nested below).
     element: <RequireAuth />,
+    errorElement: <NotFoundPage />,
     children: [
       {
         element: <AppShell />,
@@ -54,6 +71,7 @@ export const routes: RouteObject[] = [
                   { path: 'apps/new', element: <RegisterAppPage /> },
                   { path: 'apps/:app', element: <AppDetailPage tab="releases" /> },
                   { path: 'apps/:app/analytics', element: <AppDetailPage tab="analytics" /> },
+                  { path: 'apps/:app/devices', element: <AppDetailPage tab="devices" /> },
                   { path: 'apps/:app/settings', element: <AppDetailPage tab="settings" /> },
                   { path: 'apps/:app/releases/:releaseId', element: <ReleaseDetailPage /> },
                 ],
@@ -64,6 +82,9 @@ export const routes: RouteObject[] = [
       },
     ],
   },
+  // Unknown URLs (constructed ones like /settings/apps included): the
+  // branded not-found page — no redirect, no raw router error.
+  { path: '*', element: <NotFoundPage />, errorElement: <NotFoundPage /> },
 ];
 
 const router = createBrowserRouter(routes);

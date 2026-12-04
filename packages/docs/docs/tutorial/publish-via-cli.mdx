@@ -6,7 +6,7 @@ title: Publish a release via the CLI
 
 This page walks the release lifecycle entirely from the terminal: draft →
 artifact upload → complete → publish, then watch the release reach a terminal
-state. The equivalent browser flow is [publish via the dashboard](/docs/tutorial/publish-via-dashboard).
+state. The equivalent browser flow is [publish via the dashboard](/tutorial/publish-via-dashboard).
 
 ## Setup
 
@@ -35,7 +35,7 @@ A release is **immutable once published**; the lifecycle is:
 | 1. Draft | `POST /orgs/:slug/apps/:app/releases` | Creates a `draft` release row and **mints a presigned PUT URL per artifact**. |
 | 2. Upload | `PUT <upload_url>` (object store, not the API) | Bundle bytes go straight to RustFS; bundle bytes never pass through the Go API. |
 | 3. Complete | `POST /releases/:id/complete-upload` | Marks the release `uploaded`; the server validates every artifact landed. |
-| 4. Publish | `POST /releases/:id/publish` | Marks the release `published` and (for a channel-targeted release) makes it the servable release on that channel. Publish returns a size-budget [warning](/docs/guides/size-budgets) when the artifacts exceed the app's budget. |
+| 4. Publish | `POST /releases/:id/publish` | Marks the release `published` and (for a channel-targeted release) makes it the servable release on that channel. Publish returns a size-budget [warning](/guides/size-budgets) when the artifacts exceed the app's budget. |
 
 The `flota releases upload` command chains all four stages.
 
@@ -119,7 +119,7 @@ flota releases rollback <id>       # asks for confirmation; --yes skips
 ## What a device sees
 
 Once published, devices resolving that channel get the new release on their
-next resolve (within the resolve [cache policy](/docs/reference/resolve-contract)).
+next resolve (within the resolve [cache policy](/reference/resolve-contract)).
 Verify immediately with the raw device call:
 
 ```sh
@@ -129,6 +129,6 @@ curl -H "X-FloTA-App-Key: $KEY" \
 
 ## See also
 
-- [Publish via the dashboard](/docs/tutorial/publish-via-dashboard) — same lifecycle in the browser
-- [Staged rollouts and promote](/docs/tutorial/staged-rollout-and-promote) — graduated rollout
-- [CLI reference](/docs/reference/cli) — every command and flag
+- [Publish via the dashboard](/tutorial/publish-via-dashboard) — same lifecycle in the browser
+- [Staged rollouts and promote](/tutorial/staged-rollout-and-promote) — graduated rollout
+- [CLI reference](/reference/cli) — every command and flag

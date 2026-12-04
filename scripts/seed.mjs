@@ -70,7 +70,14 @@ async function main() {
 
   // 2. Log in — the session cookie authorizes everything below.
   const login = await api('POST', '/auth/login', { body: { email: EMAIL, password: PASSWORD } });
-  if (login.status !== 200) fail(`login failed (${login.status}): ${login.text}`);
+  if (login.status !== 200) {
+    fail(
+      `login failed (${login.status}): ${login.text}` +
+        `\n  The demo credentials (${EMAIL} / ${PASSWORD}) appear to be in use with a different password.` +
+        `\n  The stack runs the log mailer — no SMTP provider — so a password-reset link lands in the` +
+        `\n  server's stdout (docker compose logs flota), not in any inbox.`,
+    );
+  }
   const cookie = cookiePair(login.setCookie);
   if (!cookie) fail('login returned no session cookie');
   console.log('seed: logged in');

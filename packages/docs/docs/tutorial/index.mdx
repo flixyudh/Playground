@@ -11,23 +11,23 @@ and the code samples compile against the actual SDKs.
 
 ## What you will do
 
-1. **[Publish a release via the CLI](/docs/tutorial/publish-via-cli)** — the
+1. **[Publish a release via the CLI](/tutorial/publish-via-cli)** — the
    scripted path: draft, presigned artifact upload, complete, publish, watch.
-2. **[Publish a release via the dashboard](/docs/tutorial/publish-via-dashboard)**
+2. **[Publish a release via the dashboard](/tutorial/publish-via-dashboard)**
    — the same lifecycle driven from the browser.
-3. **[Integrate the TS SDK in a Re.Pack host](/docs/tutorial/ts-sdk-host)** —
+3. **[Integrate the TS SDK in a Re.Pack host](/tutorial/ts-sdk-host)** —
    wire resolve into `ScriptManager`, verify integrity, and get lifecycle
    analytics for free.
-4. **[Run a staged rollout and promote](/docs/tutorial/staged-rollout-and-promote)**
+4. **[Run a staged rollout and promote](/tutorial/staged-rollout-and-promote)**
    — take a release from 10% of devices to the production channel, with
    rollback ready.
 
 ## Prerequisites
 
-- A running stack ([Quickstart](/docs/quickstart)) — the API on :8080 with
+- A running stack ([Quickstart](/quickstart)) — the API on :8080 with
   dashboard and Swagger reachable.
 - The CLI built and signed in, or an API token — see
-  [First steps, step 1](/docs/first-steps#1-register-and-sign-in).
+  [First steps, step 1](/first-steps#1-register-and-sign-in).
 - For step 3: a Re.Pack React Native host app (the SDK's only peer dependency
   is `@callstack/repack`).
 - For step 4: Go 1.23+.
@@ -41,5 +41,5 @@ and the code samples compile against the actual SDKs.
 | Device surface | API `/device/v1` | resolve, events, bundle fetch — per-app-key auth |
 | Analytics | API + SDKs | resolve/download/install events, batched and deduplicated |
 
-If you want the short version first, the [demo walkthrough](/docs/demo) tours
+If you want the short version first, the [demo walkthrough](/demo) tours
 a fully seeded stack without writing anything.

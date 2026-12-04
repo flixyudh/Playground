@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -148,6 +149,18 @@ func New(d Deps) *gin.Engine {
 		r.GET("/swagger/*any", ginSwaggerWrap())
 	}
 
+	// Built Docusaurus docs (F2, Replay mx7dgkrv): served same-origin at
+	// /docs when FLOTA_DOCS_DIR is set and exists. Files are served as-is —
+	// Docusaurus emits real paths (no SPA fallback). Registered before the
+	// dashboard's NoRoute fallback so /docs keeps precedence; unset or
+	// missing dir leaves the router exactly as before.
+	if dir := os.Getenv("FLOTA_DOCS_DIR"); dir != "" {
+		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			r.GET("/docs", staticDirHandler(dir))
+			r.GET("/docs/*any", staticDirHandler(dir))
+		}
+	}
+
 	// Built dashboard (compose/production shape): served same-origin when
 	// FLOTA_DASHBOARD_DIR is set and exists. Registered last — API, device,
 	// swagger, and healthz routes above keep absolute precedence. Unset or
@@ -159,6 +172,48 @@ func New(d Deps) *gin.Engine {
 	}
 
 	return r
+}
+
+// staticDirHandler serves files from dir as-is. Unlike spaHandler there is
+// no fallback: a path that misses is a real 404 (Docusaurus emits real
+// paths). Directory-root requests resolve to that directory's index.html —
+// resolving the file here (instead of http.FileServer) avoids the standard
+// server's trailing-slash redirects, which would escape the /docs mount.
+func staticDirHandler(dir string) gin.HandlerFunc {
+	fs := os.DirFS(dir)
+	return func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+			c.JSON(http.StatusMethodNotAllowed, gin.H{"error": "method not allowed"})
+			return
+		}
+		// /docs and /docs/ resolve to the site index; anything else keeps
+		// its path relative to the docs root.
+		rel := strings.TrimPrefix(c.Request.URL.Path, "/docs")
+		rel = strings.TrimPrefix(rel, "/")
+		if rel == "" {
+			rel = "index.html"
+		}
+		// Docusaurus's trailingSlash:false emits intro.html for the
+		// extensionless URL /docs/intro — an extensionless miss with an
+		// .html sibling is a real page, not a 404.
+		if _, err := fs.Open(rel); err != nil && path.Ext(rel) == "" {
+			if f, htmlErr := fs.Open(rel + ".html"); htmlErr == nil {
+				f.Close()
+				rel += ".html"
+			}
+		}
+		f, err := fs.Open(rel)
+		if err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+			return
+		}
+		info, statErr := f.Stat()
+		f.Close()
+		if statErr != nil || info.IsDir() {
+			rel = path.Join(rel, "index.html")
+		}
+		http.ServeFileFS(c.Writer, c.Request, fs, rel)
+	}
 }
 
 // spaHandler serves static files from dir with an SPA fallback: paths that

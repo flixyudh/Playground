@@ -12,7 +12,7 @@ const features = [
         every Re.Pack pure-runtime host and mini-app you ship.
       </>
     ),
-    href: '/docs/intro#what-flota-manages',
+    href: '/intro#what-flota-manages',
   },
   {
     title: 'Release lifecycle',
@@ -23,7 +23,7 @@ const features = [
         lineage.
       </>
     ),
-    href: '/docs/guides/channels-and-environments',
+    href: '/guides/channels-and-environments',
   },
   {
     title: 'Device resolve',
@@ -33,7 +33,7 @@ const features = [
         presigned manifest entry, a SHA-256 integrity hash, and a cache policy.
       </>
     ),
-    href: '/docs/reference/resolve-contract',
+    href: '/reference/resolve-contract',
   },
   {
     title: 'Staged rollouts',
@@ -43,7 +43,7 @@ const features = [
         bucketing, then promote when the cohort is healthy.
       </>
     ),
-    href: '/docs/guides/staged-rollouts',
+    href: '/guides/staged-rollouts',
   },
   {
     title: 'TypeScript SDK',
@@ -53,7 +53,7 @@ const features = [
         with bundle integrity verification and lifecycle analytics.
       </>
     ),
-    href: '/docs/tutorial/ts-sdk-host',
+    href: '/tutorial/ts-sdk-host',
   },
   {
     title: 'Analytics',
@@ -63,7 +63,7 @@ const features = [
         and deduplicated, and aggregate into per-app analytics.
       </>
     ),
-    href: '/docs/reference/rest-api#analytics',
+    href: '/reference/rest-api#analytics',
   },
 ];
 
@@ -87,10 +87,10 @@ export default function Home(): ReactNode {
           <h1 className="hero__title">FLOTA</h1>
           <p className="hero__subtitle">{siteConfig.tagline}</p>
           <div>
-            <Link className="button button--secondary button--lg margin-right--sm" to="/docs/quickstart">
+            <Link className="button button--secondary button--lg margin-right--sm" to="/quickstart">
               Quickstart — one command
             </Link>
-            <Link className="button button--secondary button--outline button--lg" to="/docs/tutorial/publish-via-cli">
+            <Link className="button button--secondary button--outline button--lg" to="/tutorial/publish-via-cli">
               Publish your first release
             </Link>
           </div>
@@ -121,8 +121,8 @@ export default function Home(): ReactNode {
             <p>
               Then load demo data with <code>pnpm seed</code> and log in at{' '}
               <code>http://localhost:8080</code>. The{' '}
-              <Link to="/docs/quickstart">Quickstart</Link> has every step, and
-              the <Link to="/docs/demo">demo walkthrough</Link> tours the
+              <Link to="/quickstart">Quickstart</Link> has every step, and
+              the <Link to="/demo">demo walkthrough</Link> tours the
               seeded data.
             </p>
           </div>
